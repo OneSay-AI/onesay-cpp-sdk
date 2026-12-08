@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>onesay_sdk</name>
+  <version>0.1.0</version>
+  <description>OneSay C++17 / ROS 2 SDK: OpenAPI-generated Control API, RFC 8628 hardware pairing, Standard Webhooks verification, and LiveKit-native pre-join TokenSource helpers.</description>
+  <maintainer email="sdk@onesay.com">OneSay</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>cmake</buildtool_depend>
+
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>

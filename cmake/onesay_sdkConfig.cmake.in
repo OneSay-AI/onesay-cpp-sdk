@@ -1,0 +1,21 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+
+if(@ONESAY_ENABLE_CURL@)
+  find_dependency(CURL)
+endif()
+
+# Exports onesay::control, onesay::rtc, and onesay::sdk directly via EXPORT_NAME
+# (CMake 3.16 compatible; zero imported alias declarations).
+include("${CMAKE_CURRENT_LIST_DIR}/onesay_sdkTargets.cmake")
+
+if(NOT TARGET onesay_sdk::onesay_sdk AND TARGET onesay::sdk)
+  add_library(onesay_sdk::onesay_sdk INTERFACE IMPORTED)
+  set_target_properties(onesay_sdk::onesay_sdk PROPERTIES
+    INTERFACE_LINK_LIBRARIES onesay::sdk
+  )
+endif()
+
+check_required_components(onesay_sdk)

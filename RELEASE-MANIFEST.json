@@ -1,0 +1,357 @@
+{
+  "schema_version": 1,
+  "name": "onesay-cpp-sdk",
+  "version": "v0.1.0",
+  "files": [
+    {
+      "path": ".gitattributes",
+      "bytes": 117,
+      "sha256": "31ff3c430f7f69c44727fa1f5abed796bc89ae64331de72d35483c13bf28b365"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 2307,
+      "sha256": "0bdc0576437038d2041d339b89e5a27803da5ee2bf4aed520a81f75fc7dc2ff9"
+    },
+    {
+      "path": "CHANGELOG.zh-CN.md",
+      "bytes": 2195,
+      "sha256": "42c649b4a7c2a0766e23e35bf650d209e02905c73099443465205f422be7ba0f"
+    },
+    {
+      "path": "CMakeLists.txt",
+      "bytes": 7993,
+      "sha256": "75b18047928954cb824e9fa0df81716087b9e28d2fe64f988cb1c253c500f280"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "bytes": 964,
+      "sha256": "92e8b42ac54be27a56b4e866ed71269e5f4d5e0f242dbea4278eb5bce8c55d4f"
+    },
+    {
+      "path": "CONTRIBUTING.zh-CN.md",
+      "bytes": 939,
+      "sha256": "4ebf64fc1229eaa183cdf694c4b4fd599c8e0dd683ae765eeff7b83d0b27e5c0"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 10265,
+      "sha256": "644a07ba6c1c60ae8b8cf21ca07e84c9cec40a0fab2597bb6fb2e8804f5c94c3"
+    },
+    {
+      "path": "NOTICE",
+      "bytes": 255,
+      "sha256": "00d70faefba41a2851723df214c2ee3d53149ebb9226b256eace39956d78efea"
+    },
+    {
+      "path": "README.md",
+      "bytes": 9472,
+      "sha256": "06fd98441dea841133b2fc0381b2f266b181c10bcdb1b19d0cfac15a0ebfa50f"
+    },
+    {
+      "path": "README.zh-CN.md",
+      "bytes": 9326,
+      "sha256": "1caa4017d702864feff1c5bf1a3fadce4eb0f3dfc68833b032578c74ca2a7d22"
+    },
+    {
+      "path": "SECURITY.md",
+      "bytes": 2105,
+      "sha256": "5b503f3277714c3ecbfb99e7cff9a864b5aa01ea2cd63a876925ae30f1a8e6ac"
+    },
+    {
+      "path": "SECURITY.zh-CN.md",
+      "bytes": 1896,
+      "sha256": "0ac7155a711920b02c21d10a3974ce9af5ca9470879baba7b09137cf22d62f42"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "bytes": 1149,
+      "sha256": "12850d1229c8e6d058c3e9203c72e08772b223bf4c9624d3b6b109441f980702"
+    },
+    {
+      "path": "assets/banner-dark-1280.png",
+      "bytes": 398943,
+      "sha256": "8971a58585a5b86bb9b45f54c4127ee6f43572eae2f970343f0a9c79460353a4"
+    },
+    {
+      "path": "assets/banner-dark-640.png",
+      "bytes": 212949,
+      "sha256": "77d8268afc831d335b9b795e6a04125fdcdba8511a8ffdc54862832df1dfa3b6"
+    },
+    {
+      "path": "assets/banner-light-1280.png",
+      "bytes": 235849,
+      "sha256": "efa9476f6ead9e04d9605ab62416d2ea4f881f6c8188638bb05ea832f4acf9dc"
+    },
+    {
+      "path": "assets/banner-light-640.png",
+      "bytes": 126463,
+      "sha256": "44d799493ea93a0cdd4266fbefa7bca8754b0987f51f2d2eefc0276a7fd17470"
+    },
+    {
+      "path": "cmake/onesay_sdkConfig.cmake.in",
+      "bytes": 606,
+      "sha256": "641a797c523e2d9572b5896d622ba5dffde1f342d68b2bffaf3b2eaf2fa86033"
+    },
+    {
+      "path": "docs/QUICKSTART.md",
+      "bytes": 7451,
+      "sha256": "6e4610aafe9752f45c167d300c9b95fd0a9c1bc12d0f3d4a53208a142b46bf8b"
+    },
+    {
+      "path": "docs/QUICKSTART.zh-CN.md",
+      "bytes": 7257,
+      "sha256": "69dd2bbdcb621767b38bbc46455ff628aef04ca1ac4d7a082e9e1332dff66a68"
+    },
+    {
+      "path": "examples/README.md",
+      "bytes": 771,
+      "sha256": "f059bd2ef6f94a044e18c2c1073a10d7ebaf03493cd3c6c6bd04ab33561acc9e"
+    },
+    {
+      "path": "examples/ros2_voice_node/CMakeLists.txt",
+      "bytes": 868,
+      "sha256": "903905f2cb7793d9ecae54f0b481de3c38e56f281e8a4f2f2a39d9cd479b4717"
+    },
+    {
+      "path": "examples/ros2_voice_node/README.md",
+      "bytes": 1285,
+      "sha256": "22a552d9ce7bbfbcbc390331472a7c9fc7ed1f2e0e076592a6116df17f09bc1b"
+    },
+    {
+      "path": "examples/ros2_voice_node/onesay_voice_node.cpp",
+      "bytes": 6688,
+      "sha256": "e6ff01de992ebc5ce8a0f9d6e2391a7c79f01d9cc66ff69e81d89265bd29922e"
+    },
+    {
+      "path": "examples/ros2_voice_node/package.xml",
+      "bytes": 536,
+      "sha256": "8d43fc5296a6289825d7a4fa4481934ff35460ae4d754e6335968ef4aa7b0a4b"
+    },
+    {
+      "path": "examples/voice_agent_quickstart.cpp",
+      "bytes": 6661,
+      "sha256": "2d1b82e7cb48fca06716de38611fbe60ff44d4123bed103c8710ae0b53c8e316"
+    },
+    {
+      "path": "include/onesay/control/canonical.hpp",
+      "bytes": 3261,
+      "sha256": "1574f122218699f04cedd579c68337aba09de1fe86199520abffe63211184b69"
+    },
+    {
+      "path": "include/onesay/control/client.hpp",
+      "bytes": 8616,
+      "sha256": "595e4b7a52eeaa2e6745e6b42f609b7368cb12369350cf799e7a0d89325ad3a4"
+    },
+    {
+      "path": "include/onesay/control/crypto.hpp",
+      "bytes": 2778,
+      "sha256": "ce8a58fbbeaadc5fc646ac891a70c92d4dd7225aaf3fd8979211d7c784a8ba96"
+    },
+    {
+      "path": "include/onesay/control/errors.hpp",
+      "bytes": 4199,
+      "sha256": "bc2bc37bb21a3f1cbb03b885b58da9f01fb29d50be6f5f8c3c037dbe17de60bc"
+    },
+    {
+      "path": "include/onesay/control/generated/generated_models.hpp",
+      "bytes": 48184,
+      "sha256": "ce1b2dc03a2b394c2d89fd5ed8ea7d6072246990a81b8f0f37c1c7b93385c174"
+    },
+    {
+      "path": "include/onesay/control/generated/generated_spec.hpp",
+      "bytes": 113733,
+      "sha256": "571599ece3cd2c93ba39a57ae3790977a0eff71894e0c02764a857882355396a"
+    },
+    {
+      "path": "include/onesay/control/idempotency.hpp",
+      "bytes": 1119,
+      "sha256": "1b1f4b7384dcf283c4503cc119dede4526d0c9c8089f37513be3ca807c73dd40"
+    },
+    {
+      "path": "include/onesay/control/json.hpp",
+      "bytes": 6144,
+      "sha256": "0f09581e0a4438f11e2a98c18ee33e9352d6bfc15eaa26e3fffbf47f55f7087e"
+    },
+    {
+      "path": "include/onesay/control/pairing.hpp",
+      "bytes": 2246,
+      "sha256": "70dbdcc7a9c5bb23f3789c689e8242f2a8e5fa8d0850875609f80c850f1844f8"
+    },
+    {
+      "path": "include/onesay/control/transport.hpp",
+      "bytes": 2642,
+      "sha256": "6e7acf4093917efde065dd381bb527f18a1676fb94f9d93a99886614d73ef051"
+    },
+    {
+      "path": "include/onesay/control/webhooks.hpp",
+      "bytes": 4101,
+      "sha256": "781231a07cdf40368572ee9aed351d593c07cb6e95cdb76bd7d83a9d2906345a"
+    },
+    {
+      "path": "include/onesay/onesay.hpp",
+      "bytes": 733,
+      "sha256": "097218d92c794c38d7d36803777d7757eac221efd12fe219b1748647c6826baf"
+    },
+    {
+      "path": "include/onesay/rtc/consent.hpp",
+      "bytes": 5717,
+      "sha256": "06430ed58e8d7a4202eede742d5aed9cb1acae9cff2802aeab60e20412de2d70"
+    },
+    {
+      "path": "include/onesay/rtc/diagnosis.hpp",
+      "bytes": 1436,
+      "sha256": "77898fc93cb826a20ffc4e5892141c15e09c6ed7ded76690fb723d2ae53afc92"
+    },
+    {
+      "path": "include/onesay/rtc/e2ee.hpp",
+      "bytes": 5779,
+      "sha256": "10f95a2227e7c68a70a0d6338443501f7cd9c2459796f4ff835fb5b4c47909c8"
+    },
+    {
+      "path": "include/onesay/rtc/livekit_bridge.hpp",
+      "bytes": 4383,
+      "sha256": "4f067e0883a3b498418addc95c2c17e0b248826d6654146b1d06a38de99904e2"
+    },
+    {
+      "path": "include/onesay/rtc/token_source.hpp",
+      "bytes": 7471,
+      "sha256": "944e91775d8080afd43df384a320a0932c5b7cd73db16eed439528a021ab103d"
+    },
+    {
+      "path": "ros2/README.md",
+      "bytes": 1429,
+      "sha256": "9e291ad90b9015d2e6b52540950c2d711df09c316c85f3ce64a4059e50163884"
+    },
+    {
+      "path": "ros2/package.xml",
+      "bytes": 495,
+      "sha256": "4fc6a09652438f29ce7fbe5d3270002ec88a0ebb3107aac005a0df31eba1144e"
+    },
+    {
+      "path": "src/control/canonical.cpp",
+      "bytes": 8908,
+      "sha256": "499f0594c5748cb83bc9d5914ad4e06b0f2fbc1ea9402bbc4ceba7df4bc693e6"
+    },
+    {
+      "path": "src/control/client.cpp",
+      "bytes": 32654,
+      "sha256": "ad6d52b56b502d3e53bd3169f726b80b626434753f7bb01d38604ea7900cc0e1"
+    },
+    {
+      "path": "src/control/crypto.cpp",
+      "bytes": 18272,
+      "sha256": "24fc1ef891c7bc6b9e6716e6539c9d616251e1e16699d59a69e3a377df77fd0f"
+    },
+    {
+      "path": "src/control/errors.cpp",
+      "bytes": 16257,
+      "sha256": "dad1a6db0af1b0eda59f1baa0ac6a63124e3d06e1b44ea2182c19335f07b9ff6"
+    },
+    {
+      "path": "src/control/idempotency.cpp",
+      "bytes": 2555,
+      "sha256": "e5ee9dacd389d8e46385bff6407e7d72809f34765fac13c7ffe8b65b848308d7"
+    },
+    {
+      "path": "src/control/json.cpp",
+      "bytes": 58135,
+      "sha256": "3405c95ddf4c7e6790ee517ad4971125b738ca52c31f98003d82fb6bb4c9c701"
+    },
+    {
+      "path": "src/control/pairing.cpp",
+      "bytes": 15099,
+      "sha256": "2e2e25e2003eba9d400ef5e942e5dfc2b9365e47cf1aa4a3dbf9d5efea9fdd5d"
+    },
+    {
+      "path": "src/control/transport.cpp",
+      "bytes": 31256,
+      "sha256": "a06bc4d986ce6feafcefaf7860d09cba4f5c38a0f646a9b84c8c3be24711a74b"
+    },
+    {
+      "path": "src/control/webhooks.cpp",
+      "bytes": 13088,
+      "sha256": "728205005d946260e7318e4327a8415e79d782f35bff6ab8982ace6d8bff3cae"
+    },
+    {
+      "path": "src/rtc/consent.cpp",
+      "bytes": 10046,
+      "sha256": "2c5dfd661f1d7c8596c8dfdfcbd62c6093afa0d5079c446b6dec6a9cc97c22a7"
+    },
+    {
+      "path": "src/rtc/diagnosis.cpp",
+      "bytes": 2234,
+      "sha256": "a109c0d9e636f783df055f1b0989cab5c38b03fa06dfb8086cc63eae6b0edbfa"
+    },
+    {
+      "path": "src/rtc/e2ee.cpp",
+      "bytes": 19478,
+      "sha256": "d807ab8a8cbb5ad32a82125e0a1f172b4af2659ea52843f5f59aa520e44a3138"
+    },
+    {
+      "path": "src/rtc/token_source.cpp",
+      "bytes": 34782,
+      "sha256": "e8be61af92836db9b0f5ab74374b1ca2e39b54a88bfcb54d78f9d1e8088fdb35"
+    },
+    {
+      "path": "tests/livekit_stub/livekit/livekit.h",
+      "bytes": 938,
+      "sha256": "c19a01c72be00b4e7b4639077a563f119b01bb1612f1baa799a47b15dc3bfe68"
+    },
+    {
+      "path": "tests/livekit_stub/livekit/room.h",
+      "bytes": 4138,
+      "sha256": "0bc9271d421078e7444c4e2d1fab993f8d3aee8012d8e5ee3e124a2bbfa7d151"
+    },
+    {
+      "path": "tests/livekit_stub/livekit/room_delegate.h",
+      "bytes": 1595,
+      "sha256": "f26313f2d93d17e20edf409113c6226c9803188b963aef7a2656c44c8640e784"
+    },
+    {
+      "path": "tests/test_conformance.cpp",
+      "bytes": 23223,
+      "sha256": "0334de6e1a1a4049137e35408c614e21b6ee47131379ce0a90513d86043777d7"
+    },
+    {
+      "path": "tests/test_control_client.cpp",
+      "bytes": 20020,
+      "sha256": "7dcbe991805a9a5eea0ebfa32895641b12eab3d1e3dafc9859b9162e45f4b788"
+    },
+    {
+      "path": "tests/test_crypto_and_json.cpp",
+      "bytes": 8707,
+      "sha256": "fcea58bd0bdcab75577827956c29228bc41ff145f0f3a399b4438a6759b1f53a"
+    },
+    {
+      "path": "tests/test_framework.hpp",
+      "bytes": 5197,
+      "sha256": "219602de9807b183ebfb11ab425ffafea6d9e453eb0db45f76741f9e38ee0cf8"
+    },
+    {
+      "path": "tests/test_livekit_stub.cpp",
+      "bytes": 6801,
+      "sha256": "e4f1070371b2568ea70c7daaccda9f44739e991ecbb59fa23c229768f237db14"
+    },
+    {
+      "path": "tests/test_main.cpp",
+      "bytes": 7747,
+      "sha256": "7d18e3596c6045eeb8356fcde8c5e8fe5bdb13897540db9839bfe7b6c6e89283"
+    },
+    {
+      "path": "tests/test_pairing_and_webhooks.cpp",
+      "bytes": 10779,
+      "sha256": "ee0e5980ea9ecdd09d025bd84724c09f1a2da1d82b4ac74c3c303b160358fb2f"
+    },
+    {
+      "path": "tests/test_rtc.cpp",
+      "bytes": 27826,
+      "sha256": "ecffa02036c5634878bbbc0a978efa4f06cf0065e891634026da7aa73b5236d5"
+    },
+    {
+      "path": "tests/test_second_tu.cpp",
+      "bytes": 1513,
+      "sha256": "4be1f19d4722b6dade595679439f262a494584413826959f86a47b0bdcdb851d"
+    }
+  ]
+}
