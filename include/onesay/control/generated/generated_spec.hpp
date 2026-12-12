@@ -1,4 +1,4 @@
-// Code generated from OneSay canonical specs (SHA-256: b490e97693f43980d10ce8b0c3d2f4725f34b5d8b5a480b7131ee0d18791e64f). DO NOT EDIT.
+// Code generated from OneSay canonical specs (SHA-256: 57138b3a1336bbc4923ae70efc426ac44cb43eb7efde3582257954776ff03efa). DO NOT EDIT.
 #pragma once
 #ifndef ONESAY_CONTROL_GENERATED_SPEC_HPP
 #define ONESAY_CONTROL_GENERATED_SPEC_HPP
@@ -14,19 +14,19 @@
 
 namespace onesay::control::generated {
 
-inline constexpr std::string_view kSpecSha256 = "b490e97693f43980d10ce8b0c3d2f4725f34b5d8b5a480b7131ee0d18791e64f";
+inline constexpr std::string_view kSpecSha256 = "57138b3a1336bbc4923ae70efc426ac44cb43eb7efde3582257954776ff03efa";
 inline constexpr std::string_view kDefaultProductionBaseUrl = "https://api.onesay.com";
-inline constexpr int kCurrentContractProtocol = 6;
+inline constexpr int kCurrentContractProtocol = 8;
 inline constexpr int kSdkContractProtocol = 5;
 inline constexpr std::size_t kOperationCount = 193;
-inline constexpr std::size_t kErrorCodeCount = 99;
+inline constexpr std::size_t kErrorCodeCount = 104;
 inline constexpr std::string_view kRegistryDigestHeader = "OneSay-Registry-Digest";
 inline constexpr std::string_view kIdempotencyKeyHeader = "Idempotency-Key";
 inline constexpr std::string_view kDelegationIdHeader = "OneSay-Delegation-Id";
 inline constexpr std::string_view kRequestIdHeader = "X-OneSay-Request-ID";
 
 inline const std::vector<int>& served_contract_protocols() {
-  static const std::vector<int> kServed = {5, 6};
+  static const std::vector<int> kServed = {5, 6, 7, 8};
   return kServed;
 }
 
@@ -371,6 +371,8 @@ inline const std::vector<ContractProtocolSpec>& contract_protocols() {
       {4, "7b6208391d017afd946df1f141590365c6c8f66d178eefdda04bf5f0ea257f72", false},
       {5, "b442540b23c2af9877d21bd0a993e9be041fc7970c6f92ea9703a0402a15fbd7", true},
       {6, "a4c96fea09f5a2f0b9dd7587208f2d85a7c51db65a6b53a283a3960d8460c24b", true},
+      {7, "24a36dbdc049996010ac0bfe5a209967d9f23dc7f7915a7f979363eb9f1fedd5", true},
+      {8, "4f49b0e27f0fd7c3e158ea8b64a6b3225de862aed4745483342ffbc789b60227", true},
   };
   return kProtocols;
 }
@@ -409,6 +411,9 @@ enum class ErrorCode : std::size_t {
   AgentControlUnsupported,
   AgentExecutionNotActive,
   AgentOutputDisabled,
+  AgentProfileBindingRequiresRepublish,
+  AgentProfileInvalid,
+  AgentProfileVersionStale,
   AgentVerbatimSpeechUnsupported,
   AppSessionClosed,
   AppSessionExpired,
@@ -430,6 +435,7 @@ enum class ErrorCode : std::size_t {
   CapabilityNotEnabled,
   CapabilityRegistryMismatch,
   CapabilityRevisionConflict,
+  CapacityBusy,
   CatalogDraftStale,
   ClientAudioCaptureFailed,
   ClientBufferOverflow,
@@ -502,7 +508,8 @@ enum class ErrorCode : std::size_t {
   TokenAudienceInvalid,
   TokenExpired,
   TokenInvalid,
-  UsagePipelineUnavailable
+  UsagePipelineUnavailable,
+  VisitorBusy
 };
 
 struct ErrorCodeMetadata {
@@ -520,6 +527,9 @@ inline const std::vector<ErrorCodeMetadata>& all_error_codes() {
       {ErrorCode::AgentControlUnsupported, "agent_control_unsupported", "resource", 409, false},
       {ErrorCode::AgentExecutionNotActive, "agent_execution_not_active", "resource", 409, false},
       {ErrorCode::AgentOutputDisabled, "agent_output_disabled", "resource", 409, false},
+      {ErrorCode::AgentProfileBindingRequiresRepublish, "agent_profile_binding_requires_republish", "resource", 409, false},
+      {ErrorCode::AgentProfileInvalid, "agent_profile_invalid", "validation", 422, false},
+      {ErrorCode::AgentProfileVersionStale, "agent_profile_version_stale", "resource", 409, false},
       {ErrorCode::AgentVerbatimSpeechUnsupported, "agent_verbatim_speech_unsupported", "resource", 409, false},
       {ErrorCode::AppSessionClosed, "app_session_closed", "resource", 409, false},
       {ErrorCode::AppSessionExpired, "app_session_expired", "resource", 410, false},
@@ -541,6 +551,7 @@ inline const std::vector<ErrorCodeMetadata>& all_error_codes() {
       {ErrorCode::CapabilityNotEnabled, "capability_not_enabled", "resource", 403, false},
       {ErrorCode::CapabilityRegistryMismatch, "capability_registry_mismatch", "protocol", 409, false},
       {ErrorCode::CapabilityRevisionConflict, "capability_revision_conflict", "resource", 409, false},
+      {ErrorCode::CapacityBusy, "capacity_busy", "quota_rate", 429, true},
       {ErrorCode::CatalogDraftStale, "catalog_draft_stale", "resource", 409, false},
       {ErrorCode::ClientAudioCaptureFailed, "client_audio_capture_failed", "client_esp32", std::nullopt, true},
       {ErrorCode::ClientBufferOverflow, "client_buffer_overflow", "client_esp32", std::nullopt, false},
@@ -614,6 +625,7 @@ inline const std::vector<ErrorCodeMetadata>& all_error_codes() {
       {ErrorCode::TokenExpired, "token_expired", "authentication", 401, false},
       {ErrorCode::TokenInvalid, "token_invalid", "authentication", 401, false},
       {ErrorCode::UsagePipelineUnavailable, "usage_pipeline_unavailable", "quota_rate", 503, true},
+      {ErrorCode::VisitorBusy, "visitor_busy", "quota_rate", 429, false},
   };
   return kErrors;
 }
@@ -2276,7 +2288,7 @@ inline const std::vector<OperationSpec>& all_operations() {
           AuthMode::Bearer,
           IdempotencyMode::None,
           1,
-          false,
+          true,
           false,
           false,
           {"connection_id"},
@@ -3844,6 +3856,7 @@ inline const std::vector<OperationId>& protocol_declaration_operations() {
       OperationId::GetPayOrder,
       OperationId::GetProjectDeviceConfiguration,
       OperationId::GetPublishedCatalog,
+      OperationId::GetRtcMediaKeys,
       OperationId::GetVoiceWidget,
       OperationId::GetVoiceWidgetPublicConfig,
       OperationId::GetWebhookEndpoint,

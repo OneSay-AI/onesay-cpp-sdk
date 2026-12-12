@@ -116,7 +116,9 @@ ONESAY_TEST("control_client_rejects_osp_keys_and_whitespace_everywhere") {
   const auto res = server_client.list_my_devices();
   ONESAY_CHECK_EQ(res.status_code, 200);
   ONESAY_CHECK_EQ(mock->requests().size(), static_cast<std::size_t>(1u));
-  const auto auth = mock->requests()[0].find_header("Authorization");
+  // requests() returns a copy and find_header() a view into it: keep the copy alive while the view is read.
+  const auto sent = mock->requests();
+  const auto auth = sent[0].find_header("Authorization");
   ONESAY_CHECK(auth.has_value());
   ONESAY_CHECK_EQ(std::string(*auth), "Bearer " + fake_live);
 
@@ -155,10 +157,18 @@ ONESAY_TEST("control_client_protocol_digest_gating_and_anonymous_and_204") {
   ControlClient client(cfg);
   ONESAY_CHECK_EQ(client.resolved_registry_digest().size(), static_cast<std::size_t>(64u));
 
-  // 1. Explicit unserved protocol (e.g. V7 / 99) must be rejected fail-closed.
+  // 1. Explicit unserved protocol must be rejected fail-closed: the provisional one after
+  //    the newest served (8 while 5, 6 and 7 are served), or 99.
   {
+    int unserved = 0;
+    for (int version = 1; version <= 32 && unserved == 0; ++version) {
+      const auto proto = onesay::control::generated::lookup_contract_protocol(version);
+      if (proto.has_value() && !proto->served) {
+        unserved = version;
+      }
+    }
     ControlClientConfig bad_proto;
-    bad_proto.contract_protocol = 7;
+    bad_proto.contract_protocol = unserved == 0 ? 98 : unserved;
     bad_proto.transport = mock;
     ONESAY_CHECK_THROWS(ControlClient{bad_proto}, OneSayError);
   }
@@ -185,7 +195,8 @@ ONESAY_TEST("control_client_protocol_digest_gating_and_anonymous_and_204") {
   }
 
   // 2b. Protocol-1 op (admits_registry_digest=false) omits header and rejects explicit digest override;
-  //     unserved P7 pairing op (ListMyDevices) omits header automatically.
+  //     the protocol 7 pairing op (ListMyDevices) omits the header while protocol 7 is
+  //     unserved and carries the client's declared digest once it is served.
   {
     const auto resp = client.get_rtc_connection("conn_1");
     ONESAY_CHECK_EQ(resp.status_code, 200);
@@ -199,7 +210,13 @@ ONESAY_TEST("control_client_protocol_digest_gating_and_anonymous_and_204") {
     const auto mine = client.list_my_devices();
     ONESAY_CHECK_EQ(mine.status_code, 200);
     const auto mine_req = mock->requests().back();
-    ONESAY_CHECK(!mine_req.find_header("OneSay-Registry-Digest").has_value());
+    const auto pairing_proto = onesay::control::generated::lookup_contract_protocol(7);
+    if (pairing_proto.has_value() && pairing_proto->served) {
+      ONESAY_CHECK(mine_req.find_header("OneSay-Registry-Digest").has_value());
+      ONESAY_CHECK_EQ(std::string(*mine_req.find_header("OneSay-Registry-Digest")), client.resolved_registry_digest());
+    } else {
+      ONESAY_CHECK(!mine_req.find_header("OneSay-Registry-Digest").has_value());
+    }
   }
 
   // 3. Device-principal operation NEVER sends OneSay-Registry-Digest and rejects explicit override.

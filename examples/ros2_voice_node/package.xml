@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>onesay_ros2_voice_node</name>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <description>Reference ROS 2 voice node composing onesay_sdk with unmodified upstream livekit/client-sdk-cpp.</description>
   <maintainer email="sdk@onesay.com">OneSay</maintainer>
   <license>Apache-2.0</license>

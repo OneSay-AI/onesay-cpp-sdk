@@ -23,7 +23,9 @@ namespace onesay::rtc {
 
 inline constexpr int kMaxRoomPreparationAttempts = 20;
 inline constexpr int kMaxRoomPreparationRetryDelayMs = 5000;
-inline constexpr std::string_view kDefaultDeviceAgentProfile = "voice.realtime.v1";
+// The default agent profile for Mode C device-initiated calls: "call", the Environment's realtime Agent, the one profile
+// OneSay offers. The service refuses any other profile with resource_not_found.
+inline constexpr std::string_view kDefaultDeviceAgentProfile = "call";
 
 // Pre-join LiveKit server URL and participant token ready to pass directly into
 // unmodified upstream livekit::Room::connect(server_url, participant_token, options).

@@ -1,4 +1,4 @@
-// Code generated from OneSay canonical specs (SHA-256: b490e97693f43980d10ce8b0c3d2f4725f34b5d8b5a480b7131ee0d18791e64f). DO NOT EDIT.
+// Code generated from OneSay canonical specs (SHA-256: 57138b3a1336bbc4923ae70efc426ac44cb43eb7efde3582257954776ff03efa). DO NOT EDIT.
 #pragma once
 #ifndef ONESAY_CONTROL_GENERATED_MODELS_HPP
 #define ONESAY_CONTROL_GENERATED_MODELS_HPP
@@ -716,16 +716,37 @@ struct RTCMediaKeyEntry {
   }
 };
 
+// Source schema: RTCMediaKeyGeneration
+struct RTCMediaKeyGeneration {
+  static constexpr std::array<std::string_view, 3> kWireFields = {"key_generation", "key_index", "key"};
+
+  std::int64_t key_generation{};
+  std::int32_t key_index{};
+  std::string key{};
+
+  bool operator==(const RTCMediaKeyGeneration& other) const {
+    return key_generation == other.key_generation
+        && key_index == other.key_index
+        && key == other.key;
+  }
+
+  bool operator!=(const RTCMediaKeyGeneration& other) const {
+    return !(*this == other);
+  }
+};
+
 // Source schema: RTCMediaKeySender
 struct RTCMediaKeySender {
-  static constexpr std::array<std::string_view, 2> kWireFields = {"publisher_identity", "keys"};
+  static constexpr std::array<std::string_view, 3> kWireFields = {"publisher_identity", "keys", "current_key"};
 
   std::string publisher_identity{};
-  std::vector<RTCMediaKeyEntry> keys{};
+  std::optional<std::vector<RTCMediaKeyEntry>> keys{std::nullopt};
+  std::optional<RTCMediaKeyGeneration> current_key{std::nullopt};
 
   bool operator==(const RTCMediaKeySender& other) const {
     return publisher_identity == other.publisher_identity
-        && keys == other.keys;
+        && keys == other.keys
+        && current_key == other.current_key;
   }
 
   bool operator!=(const RTCMediaKeySender& other) const {
@@ -735,16 +756,18 @@ struct RTCMediaKeySender {
 
 // Source schema: RTCMediaKeyReceiver
 struct RTCMediaKeyReceiver {
-  static constexpr std::array<std::string_view, 3> kWireFields = {"publication_id", "publisher_identity", "keys"};
+  static constexpr std::array<std::string_view, 4> kWireFields = {"publication_id", "publisher_identity", "keys", "current_key"};
 
-  std::string publication_id{};
+  std::optional<std::string> publication_id{std::nullopt};
   std::string publisher_identity{};
-  std::vector<RTCMediaKeyEntry> keys{};
+  std::optional<std::vector<RTCMediaKeyEntry>> keys{std::nullopt};
+  std::optional<RTCMediaKeyGeneration> current_key{std::nullopt};
 
   bool operator==(const RTCMediaKeyReceiver& other) const {
     return publication_id == other.publication_id
         && publisher_identity == other.publisher_identity
-        && keys == other.keys;
+        && keys == other.keys
+        && current_key == other.current_key;
   }
 
   bool operator!=(const RTCMediaKeyReceiver& other) const {
@@ -754,14 +777,15 @@ struct RTCMediaKeyReceiver {
 
 // Source schema: RTCMediaKeysResource
 struct RTCMediaKeysResource {
-  static constexpr std::array<std::string_view, 8> kWireFields = {"connection_id", "connection_generation", "media_encryption", "root_version", "issued_at", "expires_at", "sender", "receivers"};
+  static constexpr std::array<std::string_view, 9> kWireFields = {"connection_id", "connection_generation", "media_encryption", "key_model", "root_version", "issued_at", "expires_at", "sender", "receivers"};
 
   std::string connection_id{};
   std::int64_t connection_generation{};
   std::string media_encryption{};
+  std::optional<std::string> key_model{std::nullopt};
   std::string root_version{};
   std::string issued_at{};
-  std::string expires_at{};
+  std::optional<std::string> expires_at{std::nullopt};
   std::optional<RTCMediaKeySender> sender{std::nullopt};
   std::vector<RTCMediaKeyReceiver> receivers{};
 
@@ -769,6 +793,7 @@ struct RTCMediaKeysResource {
     return connection_id == other.connection_id
         && connection_generation == other.connection_generation
         && media_encryption == other.media_encryption
+        && key_model == other.key_model
         && root_version == other.root_version
         && issued_at == other.issued_at
         && expires_at == other.expires_at

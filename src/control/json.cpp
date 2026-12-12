@@ -1053,14 +1053,28 @@ generated::RTCMediaKeyEntry rtc_media_key_entry_from_json(const JsonValue& v) {
   return out;
 }
 
+generated::RTCMediaKeyGeneration rtc_media_key_generation_from_json(const JsonValue& v) {
+  const auto& obj = expect_object(v, "RTCMediaKeyGeneration");
+  generated::RTCMediaKeyGeneration out;
+  out.key_generation = req_int64(obj, "key_generation", "RTCMediaKeyGeneration");
+  out.key_index = req_int32(obj, "key_index", "RTCMediaKeyGeneration");
+  out.key = req_string(obj, "key", "RTCMediaKeyGeneration");
+  return out;
+}
+
 generated::RTCMediaKeySender rtc_media_key_sender_from_json(const JsonValue& v) {
   const auto& obj = expect_object(v, "RTCMediaKeySender");
   generated::RTCMediaKeySender out;
   out.publisher_identity = req_string(obj, "publisher_identity", "RTCMediaKeySender");
-  const JsonValue* keys = find_field(obj, "keys");
-  if (!keys) throw OneSayError::response_invalid("missing 'keys' in RTCMediaKeySender");
-  for (const auto& item : expect_array(*keys, "RTCMediaKeySender.keys")) {
-    out.keys.push_back(rtc_media_key_entry_from_json(item));
+  if (const JsonValue* keys = find_field(obj, "keys"); keys && !std::holds_alternative<std::nullptr_t>(keys->value)) {
+    std::vector<generated::RTCMediaKeyEntry> parsed;
+    for (const auto& item : expect_array(*keys, "RTCMediaKeySender.keys")) {
+      parsed.push_back(rtc_media_key_entry_from_json(item));
+    }
+    out.keys = std::move(parsed);
+  }
+  if (const JsonValue* ck = find_field(obj, "current_key"); ck && !std::holds_alternative<std::nullptr_t>(ck->value)) {
+    out.current_key = rtc_media_key_generation_from_json(*ck);
   }
   return out;
 }
@@ -1068,12 +1082,17 @@ generated::RTCMediaKeySender rtc_media_key_sender_from_json(const JsonValue& v) 
 generated::RTCMediaKeyReceiver rtc_media_key_receiver_from_json(const JsonValue& v) {
   const auto& obj = expect_object(v, "RTCMediaKeyReceiver");
   generated::RTCMediaKeyReceiver out;
-  out.publication_id = opt_string_or_empty(obj, "publication_id", "RTCMediaKeyReceiver");
+  out.publication_id = opt_string(obj, "publication_id", "RTCMediaKeyReceiver");
   out.publisher_identity = req_string(obj, "publisher_identity", "RTCMediaKeyReceiver");
-  const JsonValue* keys = find_field(obj, "keys");
-  if (!keys) throw OneSayError::response_invalid("missing 'keys' in RTCMediaKeyReceiver");
-  for (const auto& item : expect_array(*keys, "RTCMediaKeyReceiver.keys")) {
-    out.keys.push_back(rtc_media_key_entry_from_json(item));
+  if (const JsonValue* keys = find_field(obj, "keys"); keys && !std::holds_alternative<std::nullptr_t>(keys->value)) {
+    std::vector<generated::RTCMediaKeyEntry> parsed;
+    for (const auto& item : expect_array(*keys, "RTCMediaKeyReceiver.keys")) {
+      parsed.push_back(rtc_media_key_entry_from_json(item));
+    }
+    out.keys = std::move(parsed);
+  }
+  if (const JsonValue* ck = find_field(obj, "current_key"); ck && !std::holds_alternative<std::nullptr_t>(ck->value)) {
+    out.current_key = rtc_media_key_generation_from_json(*ck);
   }
   return out;
 }
@@ -1084,9 +1103,10 @@ generated::RTCMediaKeysResource rtc_media_keys_resource_from_json(const JsonValu
   out.connection_id = req_string(obj, "connection_id", "RTCMediaKeysResource");
   out.connection_generation = req_int64(obj, "connection_generation", "RTCMediaKeysResource");
   out.media_encryption = req_string(obj, "media_encryption", "RTCMediaKeysResource");
+  out.key_model = opt_string(obj, "key_model", "RTCMediaKeysResource");
   out.root_version = opt_string_or_empty(obj, "root_version", "RTCMediaKeysResource");
   out.issued_at = opt_string_or_empty(obj, "issued_at", "RTCMediaKeysResource");
-  out.expires_at = opt_string_or_empty(obj, "expires_at", "RTCMediaKeysResource");
+  out.expires_at = opt_string(obj, "expires_at", "RTCMediaKeysResource");
   if (const JsonValue* sender = find_field(obj, "sender"); sender && !std::holds_alternative<std::nullptr_t>(sender->value)) {
     out.sender = rtc_media_key_sender_from_json(*sender);
   }

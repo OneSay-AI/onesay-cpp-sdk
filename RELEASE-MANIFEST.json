@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "name": "onesay-cpp-sdk",
-  "version": "v0.1.0",
+  "version": "v0.2.0",
   "files": [
     {
       "path": ".gitattributes",
@@ -10,18 +10,18 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 2307,
-      "sha256": "0bdc0576437038d2041d339b89e5a27803da5ee2bf4aed520a81f75fc7dc2ff9"
+      "bytes": 3649,
+      "sha256": "f11412c533af566de8819e9876181df9d32e87b3796989bb5dee8d6156732e91"
     },
     {
       "path": "CHANGELOG.zh-CN.md",
-      "bytes": 2195,
-      "sha256": "42c649b4a7c2a0766e23e35bf650d209e02905c73099443465205f422be7ba0f"
+      "bytes": 3504,
+      "sha256": "4cae76549a3e6012bf73771029fa44d15c519ffb570e2dff18226af8f8c6f954"
     },
     {
       "path": "CMakeLists.txt",
       "bytes": 7993,
-      "sha256": "75b18047928954cb824e9fa0df81716087b9e28d2fe64f988cb1c253c500f280"
+      "sha256": "cbf9717769ad0a6ed8bf59e05cd881e7573ee126d2e044652ce9c653479988df"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -95,13 +95,13 @@
     },
     {
       "path": "docs/QUICKSTART.md",
-      "bytes": 7451,
-      "sha256": "6e4610aafe9752f45c167d300c9b95fd0a9c1bc12d0f3d4a53208a142b46bf8b"
+      "bytes": 7443,
+      "sha256": "54e8e959bf61ce448497e8af4ad08082317407885148f31818db90a670cc1720"
     },
     {
       "path": "docs/QUICKSTART.zh-CN.md",
-      "bytes": 7257,
-      "sha256": "69dd2bbdcb621767b38bbc46455ff628aef04ca1ac4d7a082e9e1332dff66a68"
+      "bytes": 7249,
+      "sha256": "edf887a8d71431ac159a79e4a77eb297a392935a8d294c6cb11ce4982876820e"
     },
     {
       "path": "examples/README.md",
@@ -111,7 +111,7 @@
     {
       "path": "examples/ros2_voice_node/CMakeLists.txt",
       "bytes": 868,
-      "sha256": "903905f2cb7793d9ecae54f0b481de3c38e56f281e8a4f2f2a39d9cd479b4717"
+      "sha256": "fc36cd7b245f592a9b0d3eab53e877a8011e8a95df2a40f94e3030122716fa56"
     },
     {
       "path": "examples/ros2_voice_node/README.md",
@@ -126,7 +126,7 @@
     {
       "path": "examples/ros2_voice_node/package.xml",
       "bytes": 536,
-      "sha256": "8d43fc5296a6289825d7a4fa4481934ff35460ae4d754e6335968ef4aa7b0a4b"
+      "sha256": "3d711fbad2bce621dd4115328279b9dd7ce6d6a02717615acbe52dbe06df0369"
     },
     {
       "path": "examples/voice_agent_quickstart.cpp",
@@ -155,13 +155,13 @@
     },
     {
       "path": "include/onesay/control/generated/generated_models.hpp",
-      "bytes": 48184,
-      "sha256": "ce1b2dc03a2b394c2d89fd5ed8ea7d6072246990a81b8f0f37c1c7b93385c174"
+      "bytes": 49195,
+      "sha256": "6b5e464298e450f2323f92b84db710ff16406b21b59bdaf5a12ab9790a3faab0"
     },
     {
       "path": "include/onesay/control/generated/generated_spec.hpp",
-      "bytes": 113733,
-      "sha256": "571599ece3cd2c93ba39a57ae3790977a0eff71894e0c02764a857882355396a"
+      "bytes": 114532,
+      "sha256": "84527dab461a381d79010781e93df7da7d23e215ef50eec27868866e8db35894"
     },
     {
       "path": "include/onesay/control/idempotency.hpp",
@@ -215,8 +215,8 @@
     },
     {
       "path": "include/onesay/rtc/token_source.hpp",
-      "bytes": 7471,
-      "sha256": "944e91775d8080afd43df384a320a0932c5b7cd73db16eed439528a021ab103d"
+      "bytes": 7661,
+      "sha256": "6b4ffe8b243cef7fae8b5772b7af7a87b2632b330de81256e758c6469492bd40"
     },
     {
       "path": "ros2/README.md",
@@ -226,7 +226,7 @@
     {
       "path": "ros2/package.xml",
       "bytes": 495,
-      "sha256": "4fc6a09652438f29ce7fbe5d3270002ec88a0ebb3107aac005a0df31eba1144e"
+      "sha256": "818722cb844dcd3fb856b34de2a23367594816ae4b0dde0d872de552b3432f5a"
     },
     {
       "path": "src/control/canonical.cpp",
@@ -255,8 +255,8 @@
     },
     {
       "path": "src/control/json.cpp",
-      "bytes": 58135,
-      "sha256": "3405c95ddf4c7e6790ee517ad4971125b738ca52c31f98003d82fb6bb4c9c701"
+      "bytes": 59134,
+      "sha256": "66ef3cbae78b4b7a611f90f24c853900ea874d429309f397f3aa9a28ea87c89b"
     },
     {
       "path": "src/control/pairing.cpp",
@@ -285,8 +285,8 @@
     },
     {
       "path": "src/rtc/e2ee.cpp",
-      "bytes": 19478,
-      "sha256": "d807ab8a8cbb5ad32a82125e0a1f172b4af2659ea52843f5f59aa520e44a3138"
+      "bytes": 19887,
+      "sha256": "f38b874546e03684faaaa479b4cdbfe7e66f551aadb697333a581a6b357a393a"
     },
     {
       "path": "src/rtc/token_source.cpp",
@@ -315,8 +315,8 @@
     },
     {
       "path": "tests/test_control_client.cpp",
-      "bytes": 20020,
-      "sha256": "7dcbe991805a9a5eea0ebfa32895641b12eab3d1e3dafc9859b9162e45f4b788"
+      "bytes": 20993,
+      "sha256": "292a60c200f5b0a63ff19b01fd183e4fbe6823d86cc630792e67a84a29ce0df6"
     },
     {
       "path": "tests/test_crypto_and_json.cpp",

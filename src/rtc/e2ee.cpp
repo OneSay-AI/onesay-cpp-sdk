@@ -51,13 +51,23 @@ struct ScopedResourceKeysZeroizer {
   control::generated::RTCMediaKeysResource& res;
   ~ScopedResourceKeysZeroizer() {
     if (res.sender.has_value()) {
-      for (auto& k : res.sender->keys) {
-        control::secure_zeroize(k.key);
+      if (res.sender->keys.has_value()) {
+        for (auto& k : *res.sender->keys) {
+          control::secure_zeroize(k.key);
+        }
+      }
+      if (res.sender->current_key.has_value()) {
+        control::secure_zeroize(res.sender->current_key->key);
       }
     }
     for (auto& recv : res.receivers) {
-      for (auto& k : recv.keys) {
-        control::secure_zeroize(k.key);
+      if (recv.keys.has_value()) {
+        for (auto& k : *recv.keys) {
+          control::secure_zeroize(k.key);
+        }
+      }
+      if (recv.current_key.has_value()) {
+        control::secure_zeroize(recv.current_key->key);
       }
     }
   }
@@ -349,14 +359,15 @@ void E2eeKeyPoller::apply_resource(const control::generated::RTCMediaKeysResourc
   } zero_validated{validated_receivers, validated_sender};
 
   for (const auto& recv : res.receivers) {
-    auto entries = validate_entries(recv.keys, recv.publisher_identity);
+    if (!recv.keys.has_value()) continue;
+    auto entries = validate_entries(*recv.keys, recv.publisher_identity);
     for (auto& e : entries) {
       validated_receivers.push_back(std::move(e));
     }
   }
 
-  if (res.sender.has_value()) {
-    validated_sender = validate_entries(res.sender->keys, res.sender->publisher_identity);
+  if (res.sender.has_value() && res.sender->keys.has_value()) {
+    validated_sender = validate_entries(*res.sender->keys, res.sender->publisher_identity);
     std::sort(validated_sender.begin(), validated_sender.end(),
               [](const ValidatedKeyEntry& a, const ValidatedKeyEntry& b) {
                 return a.epoch < b.epoch;

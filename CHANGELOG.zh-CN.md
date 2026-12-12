@@ -2,6 +2,18 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.0（预览版）
+
+### 变更
+
+- **设备模式默认使用Agent预设`call`**。`onesay::rtc::kDefaultDeviceAgentProfile`现为`call`，即所在环境的实时AI Agent，也是OneSay提供的唯一Agent预设。之前的默认值`voice.realtime.v1`不是Agent预设，所以这类通话不会有Agent加入。对于其他预设，服务会在创建任何内容之前拒绝，返回404 `resource_not_found`（`details.resource`为`agent_profile`）。
+- **生成的OpenAPI契约与模型更新至接口协议5–8**。重新生成`generated_spec.hpp`与`generated_models.hpp`，包含已提供服务的接口协议`{5, 6, 7, 8}`、`getRTCMediaKeys`协议声明支持、已发布的Agent预设错误码与授权，以及基于代次的`RtcMediaKeysResource`（`key_model`、`current_key`、可选`keys`与`expires_at`）DTO更新。
+- **基于代次的E2EE解析、安全清零与`0.2.0` CMake/ROS 2清单版本标记**。更新`json.cpp`与`e2ee.cpp`以解析`key_model` / `current_key`、兼容可选`keys`列表并通过`ScopedResourceKeysZeroizer`安全清零`current_key`材料；导出的`CMakeLists.txt`与ROS 2 `package.xml`清单已标记版本`0.2.0`。
+
+### 修复
+
+- **控制客户端单元测试夹具生命周期**。修复`tests/test_control_client.cpp`中的对象生命周期问题。
+
 ## 0.1.0（预览版）
 
 OneSay C++ SDK（`onesay_sdk`）首个预览版本。0.x期间API可能变化。

@@ -70,7 +70,7 @@ observer.on_participant_attributes_changed(
     changed_attributes);
 
 // 使用访客TokenSource内存席位凭据授予或撤回内容同意：
-observer.grant_visitor_consent("2026-12-08");
+observer.grant_visitor_consent("v1");
 observer.withdraw_visitor_consent();
 ```
 

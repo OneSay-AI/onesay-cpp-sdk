@@ -70,7 +70,7 @@ observer.on_participant_attributes_changed(
     changed_attributes);
 
 // Mutate visitor consent using the guest token source's in-memory seat secrets:
-observer.grant_visitor_consent("2026-12-08");
+observer.grant_visitor_consent("v1");
 observer.withdraw_visitor_consent();
 ```
 
