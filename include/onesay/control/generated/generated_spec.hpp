@@ -1,4 +1,4 @@
-// Code generated from OneSay canonical specs (SHA-256: 57138b3a1336bbc4923ae70efc426ac44cb43eb7efde3582257954776ff03efa). DO NOT EDIT.
+// Code generated from OneSay canonical specs (SHA-256: 9c61a10f7e416f55ba531180885985e4fa12a9cb907fe8fcde82a05b6931a778). DO NOT EDIT.
 #pragma once
 #ifndef ONESAY_CONTROL_GENERATED_SPEC_HPP
 #define ONESAY_CONTROL_GENERATED_SPEC_HPP
@@ -14,12 +14,12 @@
 
 namespace onesay::control::generated {
 
-inline constexpr std::string_view kSpecSha256 = "57138b3a1336bbc4923ae70efc426ac44cb43eb7efde3582257954776ff03efa";
+inline constexpr std::string_view kSpecSha256 = "9c61a10f7e416f55ba531180885985e4fa12a9cb907fe8fcde82a05b6931a778";
 inline constexpr std::string_view kDefaultProductionBaseUrl = "https://api.onesay.com";
 inline constexpr int kCurrentContractProtocol = 8;
 inline constexpr int kSdkContractProtocol = 5;
 inline constexpr std::size_t kOperationCount = 193;
-inline constexpr std::size_t kErrorCodeCount = 104;
+inline constexpr std::size_t kErrorCodeCount = 112;
 inline constexpr std::string_view kRegistryDigestHeader = "OneSay-Registry-Digest";
 inline constexpr std::string_view kIdempotencyKeyHeader = "Idempotency-Key";
 inline constexpr std::string_view kDelegationIdHeader = "OneSay-Delegation-Id";
@@ -406,6 +406,7 @@ inline const ContractProtocolSpec& sdk_default_contract_protocol() {
 }
 
 enum class ErrorCode : std::size_t {
+  AclListFull,
   AgentBusy,
   AgentControlTimeout,
   AgentControlUnsupported,
@@ -436,6 +437,7 @@ enum class ErrorCode : std::size_t {
   CapabilityRegistryMismatch,
   CapabilityRevisionConflict,
   CapacityBusy,
+  CapacityExceeded,
   CatalogDraftStale,
   ClientAudioCaptureFailed,
   ClientBufferOverflow,
@@ -465,8 +467,12 @@ enum class ErrorCode : std::size_t {
   GrantMissing,
   HeartbeatTimeout,
   IdempotencyConflict,
+  MemoryBackendUnavailable,
+  MemoryConfigInvalid,
+  MemoryConfigUnsupported,
   MessageIdConflict,
   MessageInvalid,
+  NoActiveTurn,
   NoSpeech,
   OauthClientNotAllowed,
   OauthResourceInvalid,
@@ -493,6 +499,7 @@ enum class ErrorCode : std::size_t {
   ResourceStateInvalid,
   ResumeStateExpired,
   RoomClosed,
+  SandboxNotConfigured,
   SequenceGap,
   ServiceUnavailable,
   SignalNotFound,
@@ -508,6 +515,7 @@ enum class ErrorCode : std::size_t {
   TokenAudienceInvalid,
   TokenExpired,
   TokenInvalid,
+  UnsupportedContent,
   UsagePipelineUnavailable,
   VisitorBusy
 };
@@ -522,6 +530,7 @@ struct ErrorCodeMetadata {
 
 inline const std::vector<ErrorCodeMetadata>& all_error_codes() {
   static const std::vector<ErrorCodeMetadata> kErrors = {
+      {ErrorCode::AclListFull, "acl_list_full", "resource", 409, false},
       {ErrorCode::AgentBusy, "agent_busy", "resource", 409, true},
       {ErrorCode::AgentControlTimeout, "agent_control_timeout", "task_provider", 504, true},
       {ErrorCode::AgentControlUnsupported, "agent_control_unsupported", "resource", 409, false},
@@ -552,6 +561,7 @@ inline const std::vector<ErrorCodeMetadata>& all_error_codes() {
       {ErrorCode::CapabilityRegistryMismatch, "capability_registry_mismatch", "protocol", 409, false},
       {ErrorCode::CapabilityRevisionConflict, "capability_revision_conflict", "resource", 409, false},
       {ErrorCode::CapacityBusy, "capacity_busy", "quota_rate", 429, true},
+      {ErrorCode::CapacityExceeded, "capacity_exceeded", "resource", 409, false},
       {ErrorCode::CatalogDraftStale, "catalog_draft_stale", "resource", 409, false},
       {ErrorCode::ClientAudioCaptureFailed, "client_audio_capture_failed", "client_esp32", std::nullopt, true},
       {ErrorCode::ClientBufferOverflow, "client_buffer_overflow", "client_esp32", std::nullopt, false},
@@ -581,8 +591,12 @@ inline const std::vector<ErrorCodeMetadata>& all_error_codes() {
       {ErrorCode::GrantMissing, "grant_missing", "authorization", 403, false},
       {ErrorCode::HeartbeatTimeout, "heartbeat_timeout", "protocol", 408, true},
       {ErrorCode::IdempotencyConflict, "idempotency_conflict", "request", 409, false},
+      {ErrorCode::MemoryBackendUnavailable, "memory_backend_unavailable", "validation", 422, false},
+      {ErrorCode::MemoryConfigInvalid, "memory_config_invalid", "validation", 422, false},
+      {ErrorCode::MemoryConfigUnsupported, "memory_config_unsupported", "validation", 422, false},
       {ErrorCode::MessageIdConflict, "message_id_conflict", "protocol", 409, false},
       {ErrorCode::MessageInvalid, "message_invalid", "protocol", 400, false},
+      {ErrorCode::NoActiveTurn, "no_active_turn", "resource", 409, false},
       {ErrorCode::NoSpeech, "no_speech", "task_provider", 422, false},
       {ErrorCode::OauthClientNotAllowed, "oauth_client_not_allowed", "agent", 403, false},
       {ErrorCode::OauthResourceInvalid, "oauth_resource_invalid", "agent", 401, false},
@@ -609,6 +623,7 @@ inline const std::vector<ErrorCodeMetadata>& all_error_codes() {
       {ErrorCode::ResourceStateInvalid, "resource_state_invalid", "resource", 409, false},
       {ErrorCode::ResumeStateExpired, "resume_state_expired", "protocol", 410, false},
       {ErrorCode::RoomClosed, "room_closed", "resource", 409, false},
+      {ErrorCode::SandboxNotConfigured, "sandbox_not_configured", "resource", 503, false},
       {ErrorCode::SequenceGap, "sequence_gap", "protocol", 409, true},
       {ErrorCode::ServiceUnavailable, "service_unavailable", "resource", 503, true},
       {ErrorCode::SignalNotFound, "signal_not_found", "resource", 404, false},
@@ -624,6 +639,7 @@ inline const std::vector<ErrorCodeMetadata>& all_error_codes() {
       {ErrorCode::TokenAudienceInvalid, "token_audience_invalid", "authentication", 401, false},
       {ErrorCode::TokenExpired, "token_expired", "authentication", 401, false},
       {ErrorCode::TokenInvalid, "token_invalid", "authentication", 401, false},
+      {ErrorCode::UnsupportedContent, "unsupported_content", "request", 409, false},
       {ErrorCode::UsagePipelineUnavailable, "usage_pipeline_unavailable", "quota_rate", 503, true},
       {ErrorCode::VisitorBusy, "visitor_busy", "quota_rate", 429, false},
   };
@@ -1033,7 +1049,7 @@ inline const std::vector<OperationSpec>& all_operations() {
           true,
           {},
           {},
-          "Claim a pending hardware device pairing session"
+          "Claim a pending device pairing session"
       },
       {
           OperationId::ClearAgentDefinitionBrainSecret,
@@ -1288,7 +1304,7 @@ inline const std::vector<OperationSpec>& all_operations() {
           true,
           {},
           {},
-          "Start a hardware device pairing session"
+          "Start a device pairing session"
       },
       {
           OperationId::CreateDeviceProvisioningSession,
@@ -2697,7 +2713,7 @@ inline const std::vector<OperationSpec>& all_operations() {
           false,
           false,
           {},
-          {"cursor", "environment_id", "limit", "project_id"},
+          {"agent_definition_id", "application_id", "cursor", "environment_id", "limit", "project_id", "scope_kind"},
           "List the caller's integration connections"
       },
       {
@@ -3013,7 +3029,7 @@ inline const std::vector<OperationSpec>& all_operations() {
           true,
           {},
           {},
-          "Poll a hardware device pairing session for one-shot credentials"
+          "Poll a device pairing session for one-shot credentials"
       },
       {
           OperationId::PublishCatalog,

@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.1 (preview)
+
+### Changed
+
+- **`MediaKeyController` replaces `E2eeKeyPoller`.** Media keys are read once at join (`refresh()`, which throws on failure) and refreshed only by LiveKit events: server rotation notices on topic `onesay.e2ee.rotate` (`on_rotation_notice`, filtered with `is_media_key_rotation_packet`), encryption errors, tracks from unknown publishers and reconnects (`on_encryption_error`, `on_track_subscribed`, `on_reconnected`), with one-shot backoff of 1, 2, 4, 8 and 16 s. The 15-second poll, `start()` / `stop()`, `poll_interval_ms`, `stats()`, the scheduled sender activation and the `derive_hkdf` option are removed: keys are installed as issued and LiveKit's key provider derives the frame keys. `on_local_track_published()` re-applies the active sender key index.
+
+### Fixed
+
+- **E2EE media keys in the generation key model.** From contract protocol 7 the service returns each publisher's `current_key` instead of epoch `keys`. The SDK now installs those keys (receivers first, then the local sender and its key index) and throws `sdk.rtc_encryption` when a response carries no installable key, instead of installing nothing and reporting success.
+- **Sink exceptions fail closed, and the Quickstart sink no longer aborts the process.** An exception from your `MediaKeySink` that is not a `OneSayError` now becomes a non-retryable `sdk.rtc_encryption` `OneSayError` (`resource_state_invalid`, no key bytes in the message): `refresh()` throws it, and a background refresh reports it once to `failed` with no retry, instead of retrying five times. A `OneSayError` from the sink keeps its own retryability. A sender key counts as installed only after its key index is activated, so the next refresh activates it again, and `on_local_track_published()` reports a sink failure to `failed` instead of throwing into the LiveKit callback. The Quickstart sink no longer calls `FrameCryptor::setKeyIndex`, which aborts the process in released client-sdk-cpp builds (client-sdk-cpp issue 311, fixed by client-sdk-cpp pull request 312): it throws an `sdk.rtc_encryption` refusal unless the app defines `ONESAY_LIVEKIT_SET_KEY_INDEX_FIXED`. With a released client-sdk-cpp, an E2EE connection allowed to publish is refused at `refresh()`, before it publishes; subscribe-only connections work.
+
 ## 0.2.0 (preview)
 
 ### Changed

@@ -2,7 +2,7 @@
 
 [English](QUICKSTART.md) | [简体中文](QUICKSTART.zh-CN.md)
 
-Build OneSay C++ SDK with CMake (or ROS 2 `colcon`), connect an unmodified `livekit::Room` to a OneSay AI Agent voice call, synchronize visitor content consent, verify Standard Webhooks on backend services, and pair OneSay OS hardware via RFC 8628 QR codes.
+Build OneSay C++ SDK with CMake (or ROS 2 `colcon`), connect an unmodified `livekit::Room` to a OneSay AI Agent voice call, keep end-to-end encrypted media keys current, synchronize visitor content consent, verify Standard Webhooks on backend services, and pair OneSay OS hardware via RFC 8628 QR codes.
 
 ## Prerequisites
 
@@ -120,7 +120,116 @@ auto result = onesay::rtc::connect_livekit_room(room, token_source, room_opts);
 
 Device-principal requests automatically omit `OneSay-Registry-Digest`. See [`examples/ros2_voice_node/README.md`](../examples/ros2_voice_node/README.md) for a full ROS 2 `rclcpp` node layout.
 
-## 6. Hardware companion QR pairing (RFC 8628)
+## 6. End-to-end encrypted media keys
+
+When the admission reports `capabilities.e2ee`, connect with LiveKit E2EE in per-participant key mode and let `onesay::rtc::MediaKeyController` keep the keys current. OneSay issues one 32-byte key per publisher and key generation, in ring slot `key_generation % 16`; LiveKit derives the frame keys from it with HKDF.
+
+```cpp
+// Installs keys through the upstream livekit::E2EEManager of your Room.
+class LiveKitMediaKeySink final : public onesay::rtc::MediaKeySink {
+ public:
+  explicit LiveKitMediaKeySink(livekit::Room& room) : room_(room) {}
+
+  void install_media_key(const std::vector<std::uint8_t>& key, const std::string& identity, int key_index) override {
+    auto manager = room_.e2eeManager().lock();
+    auto provider = manager ? manager->keyProvider().lock() : nullptr;
+    if (!provider) throw std::runtime_error("LiveKit E2EE is not enabled");
+    provider->setKey(identity, key, key_index);
+  }
+
+  void activate_sender_key_index(int key_index, const std::string& identity) override {
+#ifdef ONESAY_LIVEKIT_SET_KEY_INDEX_FIXED
+    // Define it only when client-sdk-cpp contains client-sdk-cpp pull request 312.
+    auto manager = room_.e2eeManager().lock();
+    if (!manager) throw std::runtime_error("LiveKit E2EE is not enabled");
+    for (auto& cryptor : manager->frameCryptors()) {
+      if (cryptor.participantIdentity() == identity) cryptor.setKeyIndex(key_index);
+    }
+#else
+    // Released client-sdk-cpp aborts the process in FrameCryptor::setKeyIndex: refuse instead.
+    (void)key_index;
+    (void)identity;
+    throw onesay::control::OneSayError(onesay::control::generated::ErrorCode::ResourceStateInvalid,
+        "resource_state_invalid", 0, "sdk.rtc_encryption",
+        "This LiveKit C++ SDK build cannot set the sender key index.");
+#endif
+  }
+
+ private:
+  livekit::Room& room_;
+};
+
+// Forwards the upstream RoomDelegate events the keys depend on (a Room has one delegate:
+// add these overrides to yours if you already have one).
+class MediaKeyEvents final : public livekit::RoomDelegate {
+ public:
+  explicit MediaKeyEvents(onesay::rtc::MediaKeyController& keys) : keys_(keys) {}
+
+  void onUserPacketReceived(livekit::Room&, const livekit::UserDataPacketEvent& ev) override {
+    if (onesay::rtc::is_media_key_rotation_packet(ev.participant != nullptr,
+            ev.kind == livekit::DataPacketKind::Reliable, ev.topic, ev.data.size())) {
+      keys_.on_rotation_notice(ev.data);
+    }
+  }
+  void onE2eeStateChanged(livekit::Room&, const livekit::E2eeStateChangedEvent& ev) override {
+    using livekit::EncryptionState;
+    if (ev.state == EncryptionState::EncryptionFailed || ev.state == EncryptionState::DecryptionFailed ||
+        ev.state == EncryptionState::MissingKey || ev.state == EncryptionState::InternalError) {
+      keys_.on_encryption_error(ev.participant ? ev.participant->identity() : std::string());
+    }
+  }
+  void onTrackSubscribed(livekit::Room&, const livekit::TrackSubscribedEvent& ev) override {
+    if (ev.participant) keys_.on_track_subscribed(ev.participant->identity());
+  }
+  void onReconnected(livekit::Room&, const livekit::ReconnectedEvent&) override { keys_.on_reconnected(); }
+  void onLocalTrackPublished(livekit::Room&, const livekit::LocalTrackPublishedEvent&) override {
+    keys_.on_local_track_published();
+  }
+  void onDisconnected(livekit::Room&, const livekit::DisconnectedEvent&) override { keys_.dispose(); }
+
+ private:
+  onesay::rtc::MediaKeyController& keys_;
+};
+
+livekit::E2EEOptions e2ee;
+e2ee.key_provider_options.shared_key = std::nullopt;
+e2ee.key_provider_options.key_ring_size = 16;
+e2ee.key_provider_options.ratchet_window_size = 0;
+e2ee.key_provider_options.key_derivation_function = livekit::KeyDerivationFunction::HKDF;
+room_opts.encryption = e2ee;
+
+auto result = onesay::rtc::connect_livekit_room(room, token_source, room_opts);
+const auto& admission = *result.admission;
+
+onesay::rtc::MediaKeyControllerConfig keys_cfg;
+keys_cfg.connection_id = admission.connection_id;
+keys_cfg.room_id = admission.room_id;
+keys_cfg.connection_generation = admission.connection_generation;
+keys_cfg.control_client = client;
+keys_cfg.sink = std::make_shared<LiveKitMediaKeySink>(room);
+keys_cfg.failed = report_media_key_failure;  // your handler: the keys and the call stay
+onesay::rtc::MediaKeyController keys(keys_cfg);
+
+MediaKeyEvents key_events(keys);
+room.setDelegate(&key_events);
+try {
+  keys.refresh();
+} catch (...) {
+  // The join failed: an sdk.rtc_encryption OneSayError, a Control error or any other error.
+  room.disconnect();
+  room.setDelegate(nullptr);
+  throw;
+}
+// Publish local tracks now. On hangup: room.disconnect(), then room.setDelegate(nullptr)
+// before key_events and keys go out of scope.
+```
+
+- **Join order:** upstream `livekit::Room` creates its `E2EEManager` inside `connect()`, so call `refresh()` right after `connect_livekit_room` returns and before you publish local tracks. If it throws, disconnect and clear the delegate: the join failed. Any exception from your sink that is not a `OneSayError` reaches you as a non-retryable `sdk.rtc_encryption` `OneSayError`.
+- **No polling:** keys change only through LiveKit events: a server rotation notice on topic `onesay.e2ee.rotate` (sent by the server, so it has no sender participant), an encryption error, a track from a publisher without a key, and a reconnect. Background refreshes retry once per delay (1, 2, 4, 8, 16 s); a failure keeps the installed keys and the call, and `failed` is called once.
+- **Sender key index:** after installing the local sender's key, the controller activates its key index once; `on_local_track_published()` applies it to frame cryptors created later. Released client-sdk-cpp builds abort the process in `FrameCryptor::setKeyIndex` (client-sdk-cpp issue 311, fixed by client-sdk-cpp pull request 312, which is not released yet), so the sample sink never calls it: it throws an `sdk.rtc_encryption` refusal. With a released client-sdk-cpp, an E2EE connection allowed to publish is refused at `refresh()`, before it publishes; subscribe-only connections work. Define `ONESAY_LIVEKIT_SET_KEY_INDEX_FIXED` (for example `target_compile_definitions(my_app PRIVATE ONESAY_LIVEKIT_SET_KEY_INDEX_FIXED)`) only when you build against a client-sdk-cpp that contains pull request 312.
+- **Key provider options:** HKDF with LiveKit's default ratchet salt, a ring of 16, no ratchet window and no shared key match the other OneSay clients in the call: every OneSay SDK derives the same frame key from a media key. client-sdk-cpp has one encryption option, `RoomOptions::encryption`, which also encrypts data packets; the other OneSay SDKs encrypt media only, and a C++ client's data packets are readable only by participants that decrypt data packets.
+
+## 7. Hardware companion QR pairing (RFC 8628)
 
 ```cpp
 auto parsed = onesay::control::parse_pairing_qr_url(scanned_url);
@@ -137,7 +246,7 @@ auto claimed = client.claim_device_pairing(confirm);
 auto devices = client.list_my_devices();
 ```
 
-## 7. Backend Standard Webhooks verification (`ServerClient` & `webhooks.hpp`)
+## 8. Backend Standard Webhooks verification (`ServerClient` & `webhooks.hpp`)
 
 ```cpp
 onesay::control::WebhookVerifyOptions opts;
@@ -158,6 +267,7 @@ auto event = onesay::control::parse_webhook_event(
 | `sdk.response_too_large` | Response exceeded `1 MiB` (Control) or `64 KiB` (RTC/Guest) streaming cap |
 | `sdk.rtc_room_preparing` | Room preparation did not finish or a delegated request returned HTTP 202 — obtain a fresh Consent-bound retry |
 | `sdk.request_cancelled` after `clear_secrets()` | Expected — allocate a fresh `TokenSource` for each new call |
+| `sdk.rtc_encryption` from `MediaKeyController::refresh()` | The media key response does not match this connection or carries no installable key, or LiveKit did not install a key or set the sender key index — disconnect and join again. With a released client-sdk-cpp, every E2EE connection allowed to publish gets this; see the sender key index note in section 6 |
 
 ## Next
 

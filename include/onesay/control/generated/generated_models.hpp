@@ -1,4 +1,4 @@
-// Code generated from OneSay canonical specs (SHA-256: 57138b3a1336bbc4923ae70efc426ac44cb43eb7efde3582257954776ff03efa). DO NOT EDIT.
+// Code generated from OneSay canonical specs (SHA-256: 9c61a10f7e416f55ba531180885985e4fa12a9cb907fe8fcde82a05b6931a778). DO NOT EDIT.
 #pragma once
 #ifndef ONESAY_CONTROL_GENERATED_MODELS_HPP
 #define ONESAY_CONTROL_GENERATED_MODELS_HPP
@@ -1126,14 +1126,15 @@ struct DeviceAccessTokenResponse {
 
 // Source schema: CreateDevicePairingSessionRequest
 struct DevicePairingStartRequest {
-  static constexpr std::array<std::string_view, 6> kWireFields = {"hardware_id", "board_family", "model", "gateway_host", "firmware_version", "hardware_variant"};
+  static constexpr std::array<std::string_view, 7> kWireFields = {"hardware_id", "board_family", "model", "gateway_host", "firmware_version", "hardware_variant", "application_type"};
 
   std::string hardware_id{};
   std::string board_family{};
   std::string model{};
-  std::string gateway_host{};
+  std::optional<std::string> gateway_host{std::nullopt};
   std::optional<std::string> firmware_version{std::nullopt};
   std::optional<std::string> hardware_variant{std::nullopt};
+  std::optional<std::string> application_type{std::nullopt};
 
   bool operator==(const DevicePairingStartRequest& other) const {
     return hardware_id == other.hardware_id
@@ -1141,7 +1142,8 @@ struct DevicePairingStartRequest {
         && model == other.model
         && gateway_host == other.gateway_host
         && firmware_version == other.firmware_version
-        && hardware_variant == other.hardware_variant;
+        && hardware_variant == other.hardware_variant
+        && application_type == other.application_type;
   }
 
   bool operator!=(const DevicePairingStartRequest& other) const {
@@ -1285,10 +1287,11 @@ struct DevicePairingWorkspaceSummary {
 
 // Source schema: DevicePairingLookupResource
 struct DevicePairingLookupResource {
-  static constexpr std::array<std::string_view, 13> kWireFields = {"session_id", "status", "board_family", "hardware_short_id", "model", "firmware_version", "hardware_variant", "ownership_state", "existing_device_id", "existing_project_id", "existing_environment_id", "expires_at", "workspaces"};
+  static constexpr std::array<std::string_view, 14> kWireFields = {"session_id", "status", "application_type", "board_family", "hardware_short_id", "model", "firmware_version", "hardware_variant", "ownership_state", "existing_device_id", "existing_project_id", "existing_environment_id", "expires_at", "workspaces"};
 
   std::string session_id{};
   std::string status{};
+  std::optional<std::string> application_type{std::nullopt};
   std::string board_family{};
   std::string hardware_short_id{};
   std::string model{};
@@ -1304,6 +1307,7 @@ struct DevicePairingLookupResource {
   bool operator==(const DevicePairingLookupResource& other) const {
     return session_id == other.session_id
         && status == other.status
+        && application_type == other.application_type
         && board_family == other.board_family
         && hardware_short_id == other.hardware_short_id
         && model == other.model

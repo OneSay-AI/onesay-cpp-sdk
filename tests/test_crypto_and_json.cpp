@@ -131,6 +131,40 @@ ONESAY_TEST("crypto_sha256_hmac_hkdf_and_zeroize") {
                   std::string("92e8b78179510c2889c02ec05e90c7880a79cf5411999e7144bae1d13e98ba20"));
 }
 
+// E2EE frame-key parity with the JavaScript SDK. The vectors are copied verbatim from the platform fixture
+// tests/fixtures/sdk-e2ee/frame-key-vectors.json (livekit-client 2.22.3's raw-key HKDF import). The Quickstart's
+// client-sdk-cpp KeyProviderOptions select KeyDerivationFunction::HKDF with LiveKit's default ratchet salt, and
+// LiveKit's frame cryptor then derives each frame key as HKDF-SHA256(media key, salt "LKFrameEncryptionKey",
+// info = 128 zero bytes, 16 bytes). Rows are positional, one value per line: name, media key, HKDF frame key,
+// PBKDF2 frame key (LiveKit's native default, which must not be selected).
+ONESAY_TEST("e2ee_frame_keys_match_javascript_sdk") {
+  const std::array<std::array<std::string_view, 4>, 3> vectors{{
+      {"sequential",
+       "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+       "6d0dd7b3d6f4efde47ab9a9e15abde76",
+       "74884f8739e616fffc831a2172ff98b7"},
+      {"sha256-label",
+       "4925563fdc162e13690c217ff94b87ddfa261a0716c9b7ed37a6ea6a350294a8",
+       "3c63a03c19da78481d816f118bbbe4da",
+       "c9b2c12189de86f12246372ef3f6e4fe"},
+      {"all-0xa5",
+       "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+       "6b79822b72e501e8adbf38db5fe33ee8",
+       "8efdadf64c1f6eec0192c0df70382d7a"},
+  }};
+  const std::string_view salt_text = "LKFrameEncryptionKey";
+  const std::vector<std::uint8_t> salt(salt_text.begin(), salt_text.end());
+  const std::vector<std::uint8_t> info(128u, 0u);
+  for (const auto& vector : vectors) {
+    const auto media_key = hex_to_bytes(vector[1]);
+    ONESAY_CHECK_EQ(media_key.size(), static_cast<std::size_t>(32u));
+    const auto frame_key = hkdf_sha256(media_key, salt, info, 16u);
+    const std::string derived = to_hex_lower(frame_key.data(), frame_key.size());
+    ONESAY_CHECK_EQ(derived, std::string(vector[2]));
+    ONESAY_CHECK(derived != std::string(vector[3]));
+  }
+}
+
 ONESAY_TEST("json_rfc8259_edge_cases") {
   // Valid surrogate pair decoding (\uD83D\uDE00 -> UTF-8 F0 9F 98 80).
   const auto emoji = parse_json("\"\\ud83d\\ude00\"");

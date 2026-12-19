@@ -2,7 +2,7 @@
 
 [English](QUICKSTART.md) | [简体中文](QUICKSTART.zh-CN.md)
 
-使用CMake（或ROS 2 `colcon`）构建OneSay C++ SDK，通过未修改的`livekit::Room`接入OneSay AI Agent语音通话，同步访客内容同意，在后端服务校验Standard Webhooks签名，并通过RFC 8628二维码配对OneSay OS硬件设备。
+使用CMake（或ROS 2 `colcon`）构建OneSay C++ SDK，通过未修改的`livekit::Room`接入OneSay AI Agent语音通话，保持端到端加密媒体密钥最新，同步访客内容同意，在后端服务校验Standard Webhooks签名，并通过RFC 8628二维码配对OneSay OS硬件设备。
 
 ## 准备工作
 
@@ -120,7 +120,116 @@ auto result = onesay::rtc::connect_livekit_room(room, token_source, room_opts);
 
 设备主体请求会自动省略`OneSay-Registry-Digest`。完整ROS 2 `rclcpp`节点结构请参考[`examples/ros2_voice_node/README.md`](../examples/ros2_voice_node/README.md)。
 
-## 6. 硬件伴侣二维码配对（RFC 8628）
+## 6. 端到端加密媒体密钥
+
+准入结果中的`capabilities.e2ee`为真时，以按参与者分配密钥的模式开启LiveKit E2EE，再由`onesay::rtc::MediaKeyController`保持密钥最新。OneSay为每个发布者的每个密钥轮次签发一个32字节密钥，放在密钥环槽位`key_generation % 16`；LiveKit用HKDF从中派生帧密钥。
+
+```cpp
+// 通过房间上游的livekit::E2EEManager安装密钥。
+class LiveKitMediaKeySink final : public onesay::rtc::MediaKeySink {
+ public:
+  explicit LiveKitMediaKeySink(livekit::Room& room) : room_(room) {}
+
+  void install_media_key(const std::vector<std::uint8_t>& key, const std::string& identity, int key_index) override {
+    auto manager = room_.e2eeManager().lock();
+    auto provider = manager ? manager->keyProvider().lock() : nullptr;
+    if (!provider) throw std::runtime_error("LiveKit E2EE is not enabled");
+    provider->setKey(identity, key, key_index);
+  }
+
+  void activate_sender_key_index(int key_index, const std::string& identity) override {
+#ifdef ONESAY_LIVEKIT_SET_KEY_INDEX_FIXED
+    // 只有client-sdk-cpp包含client-sdk-cpp pull request 312时才定义它。
+    auto manager = room_.e2eeManager().lock();
+    if (!manager) throw std::runtime_error("LiveKit E2EE is not enabled");
+    for (auto& cryptor : manager->frameCryptors()) {
+      if (cryptor.participantIdentity() == identity) cryptor.setKeyIndex(key_index);
+    }
+#else
+    // 已发布的client-sdk-cpp会在FrameCryptor::setKeyIndex中中止进程：改为拒绝。
+    (void)key_index;
+    (void)identity;
+    throw onesay::control::OneSayError(onesay::control::generated::ErrorCode::ResourceStateInvalid,
+        "resource_state_invalid", 0, "sdk.rtc_encryption",
+        "This LiveKit C++ SDK build cannot set the sender key index.");
+#endif
+  }
+
+ private:
+  livekit::Room& room_;
+};
+
+// 转发密钥依赖的上游RoomDelegate事件（一个房间只有一个delegate：
+// 如果你已经有delegate，把这些重写加到你的delegate里）。
+class MediaKeyEvents final : public livekit::RoomDelegate {
+ public:
+  explicit MediaKeyEvents(onesay::rtc::MediaKeyController& keys) : keys_(keys) {}
+
+  void onUserPacketReceived(livekit::Room&, const livekit::UserDataPacketEvent& ev) override {
+    if (onesay::rtc::is_media_key_rotation_packet(ev.participant != nullptr,
+            ev.kind == livekit::DataPacketKind::Reliable, ev.topic, ev.data.size())) {
+      keys_.on_rotation_notice(ev.data);
+    }
+  }
+  void onE2eeStateChanged(livekit::Room&, const livekit::E2eeStateChangedEvent& ev) override {
+    using livekit::EncryptionState;
+    if (ev.state == EncryptionState::EncryptionFailed || ev.state == EncryptionState::DecryptionFailed ||
+        ev.state == EncryptionState::MissingKey || ev.state == EncryptionState::InternalError) {
+      keys_.on_encryption_error(ev.participant ? ev.participant->identity() : std::string());
+    }
+  }
+  void onTrackSubscribed(livekit::Room&, const livekit::TrackSubscribedEvent& ev) override {
+    if (ev.participant) keys_.on_track_subscribed(ev.participant->identity());
+  }
+  void onReconnected(livekit::Room&, const livekit::ReconnectedEvent&) override { keys_.on_reconnected(); }
+  void onLocalTrackPublished(livekit::Room&, const livekit::LocalTrackPublishedEvent&) override {
+    keys_.on_local_track_published();
+  }
+  void onDisconnected(livekit::Room&, const livekit::DisconnectedEvent&) override { keys_.dispose(); }
+
+ private:
+  onesay::rtc::MediaKeyController& keys_;
+};
+
+livekit::E2EEOptions e2ee;
+e2ee.key_provider_options.shared_key = std::nullopt;
+e2ee.key_provider_options.key_ring_size = 16;
+e2ee.key_provider_options.ratchet_window_size = 0;
+e2ee.key_provider_options.key_derivation_function = livekit::KeyDerivationFunction::HKDF;
+room_opts.encryption = e2ee;
+
+auto result = onesay::rtc::connect_livekit_room(room, token_source, room_opts);
+const auto& admission = *result.admission;
+
+onesay::rtc::MediaKeyControllerConfig keys_cfg;
+keys_cfg.connection_id = admission.connection_id;
+keys_cfg.room_id = admission.room_id;
+keys_cfg.connection_generation = admission.connection_generation;
+keys_cfg.control_client = client;
+keys_cfg.sink = std::make_shared<LiveKitMediaKeySink>(room);
+keys_cfg.failed = report_media_key_failure;  // 你的处理函数：密钥和通话都保留
+onesay::rtc::MediaKeyController keys(keys_cfg);
+
+MediaKeyEvents key_events(keys);
+room.setDelegate(&key_events);
+try {
+  keys.refresh();
+} catch (...) {
+  // 加入失败：sdk.rtc_encryption类型的OneSayError、中枢API错误或其他任何错误。
+  room.disconnect();
+  room.setDelegate(nullptr);
+  throw;
+}
+// 现在发布本地音轨。挂断时先room.disconnect()，再room.setDelegate(nullptr)，
+// 然后key_events和keys才能离开作用域。
+```
+
+- **加入顺序：** 上游`livekit::Room`在`connect()`中创建`E2EEManager`，所以要在`connect_livekit_room`返回后、发布本地音轨前立即调用`refresh()`。它抛出异常时断开连接并清除delegate：这次加入失败。你的sink抛出的异常如果不是`OneSayError`，会变成不可重试的`sdk.rtc_encryption`类型`OneSayError`。
+- **不轮询：** 密钥只随LiveKit事件变化：主题为`onesay.e2ee.rotate`的服务端轮换通知（由服务端发送，因此没有发送方参与者）、加密错误、来自尚无密钥的发布者的音轨，以及重连。后台刷新失败后按1、2、4、8、16秒各重试一次；失败时保留已安装的密钥和通话，`failed`只调用一次。
+- **发送方密钥索引：** 安装本地发送方密钥后，控制器激活一次它的密钥索引；`on_local_track_published()`把它应用到之后创建的帧加密器上。已发布的client-sdk-cpp构建会在`FrameCryptor::setKeyIndex`中中止进程（client-sdk-cpp issue 311，由尚未发布的client-sdk-cpp pull request 312修复），所以示例sink从不调用它，而是抛出`sdk.rtc_encryption`拒绝。使用已发布的client-sdk-cpp时，允许发布的E2EE连接会在发布之前、在`refresh()`时被拒绝；只订阅的连接可以正常工作。只有你构建所用的client-sdk-cpp包含pull request 312时，才定义`ONESAY_LIVEKIT_SET_KEY_INDEX_FIXED`（例如`target_compile_definitions(my_app PRIVATE ONESAY_LIVEKIT_SET_KEY_INDEX_FIXED)`）。
+- **密钥提供器选项：** HKDF（沿用LiveKit默认的棘轮盐值）、16槽密钥环、不设ratchet窗口、不用共享密钥，与通话中其他OneSay客户端一致：所有OneSay SDK从同一个媒体密钥派生出相同的帧密钥。client-sdk-cpp只有一个加密选项`RoomOptions::encryption`，它还会加密数据包；其他OneSay SDK只加密媒体，C++客户端发出的数据包只有能解密数据包的参与者才能读取。
+
+## 7. 硬件伴侣二维码配对（RFC 8628）
 
 ```cpp
 auto parsed = onesay::control::parse_pairing_qr_url(scanned_url);
@@ -137,7 +246,7 @@ auto claimed = client.claim_device_pairing(confirm);
 auto devices = client.list_my_devices();
 ```
 
-## 7. 后端Standard Webhooks验签（`ServerClient`与`webhooks.hpp`）
+## 8. 后端Standard Webhooks验签（`ServerClient`与`webhooks.hpp`）
 
 ```cpp
 onesay::control::WebhookVerifyOptions opts;
@@ -158,6 +267,7 @@ auto event = onesay::control::parse_webhook_event(
 | `sdk.response_too_large` | 响应超过`1 MiB`（中枢）或`64 KiB`（RTC/访客）流式限长 |
 | `sdk.rtc_room_preparing` | 房间准备未完成或委托请求返回HTTP 202——请发起新的带同意绑定的重试 |
 | 调用`clear_secrets()`后返回`sdk.request_cancelled` | 符合预期——每次新通话请创建新的`TokenSource` |
+| `MediaKeyController::refresh()`抛出`sdk.rtc_encryption` | 媒体密钥响应与当前连接不符或没有可安装的密钥，或LiveKit没有安装密钥、没有设置发送方密钥索引——断开连接后重新加入。使用已发布的client-sdk-cpp时，每个允许发布的E2EE连接都会遇到它，见第6节的发送方密钥索引说明 |
 
 ## 下一步
 

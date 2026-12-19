@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(onesay_sdk
-  VERSION 0.2.0
+  VERSION 0.2.1
   DESCRIPTION "OneSay C++17 / ROS 2 SDK: OpenAPI-generated Control API and LiveKit-native pre-join RTC helpers"
   LANGUAGES CXX
 )

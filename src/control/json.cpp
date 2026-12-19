@@ -752,9 +752,10 @@ JsonValue to_json(const generated::DevicePairingStartRequest& v) {
   obj["hardware_id"] = v.hardware_id;
   obj["board_family"] = v.board_family;
   obj["model"] = v.model;
-  obj["gateway_host"] = v.gateway_host;
+  if (v.gateway_host.has_value()) obj["gateway_host"] = *v.gateway_host;
   if (v.firmware_version.has_value()) obj["firmware_version"] = *v.firmware_version;
   if (v.hardware_variant.has_value()) obj["hardware_variant"] = *v.hardware_variant;
+  if (v.application_type.has_value()) obj["application_type"] = *v.application_type;
   return JsonValue(std::move(obj));
 }
 
@@ -1251,6 +1252,7 @@ generated::DevicePairingLookupResource device_pairing_lookup_resource_from_json(
   generated::DevicePairingLookupResource out;
   out.session_id = req_string(obj, "session_id", "DevicePairingLookupResource");
   out.status = req_string(obj, "status", "DevicePairingLookupResource");
+  out.application_type = opt_string(obj, "application_type", "DevicePairingLookupResource");
   out.board_family = opt_string_or_empty(obj, "board_family", "DevicePairingLookupResource");
   out.hardware_short_id = opt_string_or_empty(obj, "hardware_short_id", "DevicePairingLookupResource");
   out.model = opt_string_or_empty(obj, "model", "DevicePairingLookupResource");

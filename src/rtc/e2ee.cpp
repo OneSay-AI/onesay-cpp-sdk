@@ -1,10 +1,18 @@
 #include "onesay/rtc/e2ee.hpp"
 
 #include <algorithm>
-#include <chrono>
+#include <condition_variable>
+#include <exception>
+#include <initializer_list>
+#include <map>
+#include <mutex>
+#include <set>
+#include <thread>
 #include <utility>
+#include <variant>
 
 #include "onesay/control/crypto.hpp"
+#include "onesay/control/json.hpp"
 
 namespace onesay::rtc {
 
@@ -42,10 +50,55 @@ std::int64_t days_from_civil(int year, unsigned month, unsigned day) noexcept {
   return static_cast<std::int64_t>(era) * 146097 + static_cast<std::int64_t>(doe) - 719468;
 }
 
-struct ScopedBytesZeroizer {
-  std::vector<std::uint8_t>& buf;
-  ~ScopedBytesZeroizer() { control::secure_zeroize(buf); }
-};
+// Legacy (protocol 5/6) epoch length; used only to check the server's own epoch arithmetic.
+constexpr std::int64_t kLegacyEpochMs = 30000;
+constexpr std::int64_t kMaxSafeInteger = 9007199254740991LL;
+constexpr const char* kInvalidResponse = "RTC media key response is invalid.";
+
+control::OneSayError media_key_error(std::string message) {
+  return control::OneSayError(
+      control::generated::ErrorCode::ResourceStateInvalid,
+      "resource_state_invalid",
+      0,
+      "sdk.rtc_encryption",
+      std::move(message),
+      {},
+      std::nullopt,
+      std::nullopt,
+      false);
+}
+
+constexpr const char* kSinkInstallRefused = "LiveKit did not install the RTC media key.";
+constexpr const char* kSinkActivationRefused = "LiveKit did not activate the RTC sender key index.";
+
+// Runs one call into the application's MediaKeySink. A OneSayError from the sink keeps its own
+// type and retryability; any other exception (for example from upstream LiveKit) becomes a
+// non-retryable sdk.rtc_encryption error with a fixed message, so no key bytes reach it.
+template <typename Call>
+void call_sink(Call&& call, const char* refusal) {
+  try {
+    call();
+  } catch (const control::OneSayError&) {
+    throw;
+  } catch (...) {
+    throw media_key_error(refusal);
+  }
+}
+
+// LiveKit participant identity issued by OneSay for an E2EE connection.
+bool is_native_identity(std::string_view value) noexcept {
+  if (value.size() != 32u) return false;
+  for (const char ch : value) {
+    if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) return false;
+  }
+  return true;
+}
+
+std::int64_t floor_div(std::int64_t a, std::int64_t b) noexcept {
+  std::int64_t q = a / b;
+  if ((a % b != 0) && ((a < 0) != (b < 0))) --q;
+  return q;
+}
 
 struct ScopedResourceKeysZeroizer {
   control::generated::RTCMediaKeysResource& res;
@@ -72,6 +125,220 @@ struct ScopedResourceKeysZeroizer {
     }
   }
 };
+
+// One key to install: ordinal is the key generation (generation model) or the legacy epoch.
+struct PlannedKey {
+  std::string identity{};
+  std::int64_t ordinal{0};
+  int key_index{0};
+  std::vector<std::uint8_t> material{};
+};
+
+struct PlannedKeysZeroizer {
+  std::vector<PlannedKey>& keys;
+  ~PlannedKeysZeroizer() {
+    for (auto& key : keys) control::secure_zeroize(key.material);
+  }
+};
+
+// Standard Base64 of exactly 44 characters decoding to exactly 32 bytes.
+std::optional<std::vector<std::uint8_t>> decode_media_key(const std::string& encoded) {
+  if (encoded.size() != 44u) return std::nullopt;
+  auto decoded = control::base64_decode(encoded, false);
+  if (!decoded.has_value()) return std::nullopt;
+  if (decoded->size() != kE2eeMediaKeyByteLength) {
+    control::secure_zeroize(*decoded);
+    return std::nullopt;
+  }
+  return decoded;
+}
+
+// The caller reserves capacity so push_back never reallocates or throws after decoding.
+void plan_generation(
+    const std::string& identity,
+    const std::optional<control::generated::RTCMediaKeyGeneration>& current_key,
+    std::vector<PlannedKey>& out) {
+  if (!is_native_identity(identity) || !current_key.has_value()) {
+    throw media_key_error(kInvalidResponse);
+  }
+  const auto& key = *current_key;
+  if (key.key_generation < 0 || key.key_generation > kMaxSafeInteger
+      || key.key_index != static_cast<std::int32_t>(key.key_generation % kE2eeKeyringSize)) {
+    throw media_key_error(kInvalidResponse);
+  }
+  auto material = decode_media_key(key.key);
+  if (!material.has_value()) {
+    throw media_key_error(kInvalidResponse);
+  }
+  out.push_back(PlannedKey{identity, key.key_generation, key.key_index, std::move(*material)});
+}
+
+void plan_legacy(
+    const std::string& identity,
+    const std::optional<std::vector<control::generated::RTCMediaKeyEntry>>& keys,
+    std::int64_t issued_ms,
+    std::int64_t valid_until_ms,
+    std::vector<PlannedKey>& out,
+    std::vector<std::size_t>& slots) {
+  if (!is_native_identity(identity) || !keys.has_value() || keys->empty() || keys->size() > 2u) {
+    throw media_key_error(kInvalidResponse);
+  }
+  const std::int64_t current = floor_div(issued_ms, kLegacyEpochMs);
+  for (std::size_t position = 0; position < keys->size(); ++position) {
+    const auto& entry = (*keys)[position];
+    if (entry.epoch != current + static_cast<std::int64_t>(position)
+        || entry.key_index != static_cast<std::int32_t>(entry.epoch % kE2eeKeyringSize)) {
+      throw media_key_error(kInvalidResponse);
+    }
+    const std::int64_t starts_ms = entry.epoch * kLegacyEpochMs;
+    const auto starts_at = parse_iso8601_unix_ms(entry.starts_at);
+    const auto ends_at = parse_iso8601_unix_ms(entry.ends_at);
+    if (!starts_at.has_value() || *starts_at != starts_ms
+        || !ends_at.has_value() || *ends_at != starts_ms + kLegacyEpochMs
+        || starts_ms >= valid_until_ms) {
+      throw media_key_error(kInvalidResponse);
+    }
+    auto material = decode_media_key(entry.key);
+    if (!material.has_value()) {
+      throw media_key_error(kInvalidResponse);
+    }
+    out.push_back(PlannedKey{identity, entry.epoch, entry.key_index, std::move(*material)});
+    slots.push_back(out.size() - 1u);
+  }
+}
+
+struct RotationNotice {
+  std::string publisher_identity{};
+  std::int64_t key_generation{0};
+};
+
+// Collects the decoded member names of a flat top-level JSON object that control::parse_json
+// already accepted, so duplicate names (which the parsed map collapses) can be refused.
+// Refuses nested objects and arrays: every notice member is a scalar.
+bool collect_top_level_names(std::string_view json, std::vector<std::string>& names) {
+  int depth = 0;
+  bool expect_name = false;
+  std::size_t i = 0;
+  while (i < json.size()) {
+    const char ch = json[i];
+    if (ch == '"') {
+      std::size_t end = i + 1u;
+      while (end < json.size() && json[end] != '"') {
+        end += json[end] == '\\' ? 2u : 1u;
+      }
+      if (end >= json.size()) return false;
+      if (depth == 1 && expect_name) {
+        const auto decoded = control::parse_json(json.substr(i, end - i + 1u));
+        const auto* name = std::get_if<std::string>(&decoded.value);
+        if (name == nullptr) return false;
+        names.push_back(*name);
+        expect_name = false;
+      }
+      i = end + 1u;
+      continue;
+    }
+    if (ch == '{' || ch == '[') {
+      if (++depth > 1) return false;
+      expect_name = ch == '{';
+    } else if (ch == '}' || ch == ']') {
+      --depth;
+    } else if (ch == ',' && depth == 1) {
+      expect_name = true;
+    }
+    ++i;
+  }
+  return true;
+}
+
+// {"v":1,"room_id":...,"publisher_identity":...,"key_generation":...,"reason":...} and nothing else.
+std::optional<RotationNotice> parse_rotation_notice(
+    const std::uint8_t* payload,
+    std::size_t size,
+    const std::string& expected_room_id) {
+  if (payload == nullptr || size == 0u || size > kMediaKeyMaxRotationNoticeBytes) return std::nullopt;
+  const std::string_view text(reinterpret_cast<const char*>(payload), size);
+  try {
+    const auto parsed = control::parse_json(text);
+    const auto* box = std::get_if<control::generated::JsonObjectBox>(&parsed.value);
+    if (box == nullptr) return std::nullopt;
+    std::vector<std::string> names;
+    if (!collect_top_level_names(text, names) || names.size() != 5u) return std::nullopt;
+    const auto& object = box->get();
+    if (object.size() != 5u) return std::nullopt;
+    for (const char* name : {"v", "room_id", "publisher_identity", "key_generation", "reason"}) {
+      if (object.find(name) == object.end()) return std::nullopt;
+    }
+    const auto* version = std::get_if<std::int64_t>(&object.at("v").value);
+    const auto* room_id = std::get_if<std::string>(&object.at("room_id").value);
+    const auto* publisher = std::get_if<std::string>(&object.at("publisher_identity").value);
+    const auto* generation = std::get_if<std::int64_t>(&object.at("key_generation").value);
+    const auto* reason = std::get_if<std::string>(&object.at("reason").value);
+    if (version == nullptr || *version != 1
+        || room_id == nullptr || *room_id != expected_room_id
+        || publisher == nullptr || !is_native_identity(*publisher)
+        || generation == nullptr || *generation < 0 || *generation > kMaxSafeInteger
+        || reason == nullptr
+        || (*reason != "member_revoked" && *reason != "permission_downgraded" && *reason != "publisher_joined")) {
+      return std::nullopt;
+    }
+    return RotationNotice{*publisher, *generation};
+  } catch (...) {
+    return std::nullopt;
+  }
+}
+
+bool is_non_retryable(const std::exception_ptr& error) {
+  try {
+    std::rethrow_exception(error);
+  } catch (const control::OneSayError& err) {
+    return !err.retryable();
+  } catch (...) {
+    return false;
+  }
+}
+
+control::OneSayError to_reported_error(const std::exception_ptr& error) {
+  try {
+    std::rethrow_exception(error);
+  } catch (const control::OneSayError& err) {
+    return err;
+  } catch (...) {
+    return media_key_error("RTC media keys could not be refreshed.");
+  }
+}
+
+struct OneShotGate {
+  std::mutex mu;
+  std::condition_variable cv;
+  bool cancelled{false};
+};
+
+// Default MediaKeyDeferFn: runs task once on its own thread after the delay; never repeats.
+std::function<void()> default_defer(std::chrono::milliseconds wait, std::function<void()> task) {
+  auto gate = std::make_shared<OneShotGate>();
+  std::thread([gate, wait, task = std::move(task)]() mutable {
+    {
+      std::unique_lock<std::mutex> lock(gate->mu);
+      if (wait.count() > 0) {
+        gate->cv.wait_for(lock, wait, [&gate]() { return gate->cancelled; });
+      }
+      if (gate->cancelled) return;
+    }
+    try {
+      task();
+    } catch (...) {
+    }
+  }).detach();
+  return [gate]() {
+    {
+      std::lock_guard<std::mutex> lock(gate->mu);
+      gate->cancelled = true;
+    }
+    gate->cv.notify_all();
+  };
+}
+
+thread_local const void* tls_running_controller = nullptr;
 
 } // namespace
 
@@ -144,427 +411,828 @@ std::optional<std::int64_t> parse_iso8601_unix_ms(std::string_view raw) noexcept
   return secs * 1000LL + static_cast<std::int64_t>(millis);
 }
 
-E2eeKeyPoller::E2eeKeyPoller(E2eeKeyPollerConfig config)
+bool is_media_key_rotation_packet(
+    bool has_sender_participant,
+    bool reliable,
+    std::string_view topic,
+    std::size_t payload_size) noexcept {
+  return !has_sender_participant && reliable && topic == kMediaKeyRotationTopic
+      && payload_size > 0u && payload_size <= kMediaKeyMaxRotationNoticeBytes;
+}
+
+class MediaKeyController::Impl : public std::enable_shared_from_this<MediaKeyController::Impl> {
+ public:
+  explicit Impl(MediaKeyControllerConfig config);
+
+  void refresh();
+  void on_rotation_notice(const std::uint8_t* payload, std::size_t size);
+  void on_track_subscribed(std::string_view publisher_identity);
+  void on_reconnected();
+  void on_local_track_published();
+  void schedule_self_heal();
+  void dispose() noexcept;
+  void wait_for_running_tasks();
+  std::optional<int> active_sender_key_index() const;
+
+ private:
+  enum class Trigger { kNotice, kReconnected, kSelfHeal, kRetry };
+
+  struct NoticeTarget {
+    std::string identity{};
+    std::int64_t key_generation{0};
+  };
+
+  struct Flight {
+    bool done{false};
+    bool progressed{false};
+    std::exception_ptr error{};
+  };
+
+  struct RetryToken {
+    bool cancelled{false};
+  };
+
+  // Marks a background task as running so destruction waits for it to return.
+  struct TaskScope {
+    explicit TaskScope(Impl& impl) : impl_(impl), previous_(tls_running_controller) {
+      {
+        std::lock_guard<std::mutex> lock(impl_.mu_);
+        ++impl_.running_tasks_;
+      }
+      tls_running_controller = &impl_;
+    }
+    ~TaskScope() {
+      tls_running_controller = previous_;
+      {
+        std::lock_guard<std::mutex> lock(impl_.mu_);
+        --impl_.running_tasks_;
+      }
+      impl_.idle_cv_.notify_all();
+    }
+    TaskScope(const TaskScope&) = delete;
+    TaskScope& operator=(const TaskScope&) = delete;
+
+    Impl& impl_;
+    const void* previous_;
+  };
+
+  bool run_single_flight();
+  void execute_flight(const std::shared_ptr<Flight>& flight);
+  bool refresh_once();
+  void install(PlannedKey& key);
+  void activate_sender(int key_index, const std::string& identity);
+  void trigger_background(Trigger trigger, std::optional<NoticeTarget> target = std::nullopt);
+  void run_background_flight(const std::shared_ptr<Flight>& flight, Trigger trigger);
+  void after_background_success(Trigger trigger, bool progressed);
+  void after_background_failure(const std::exception_ptr& error);
+  void schedule_backoff(Trigger trigger, int attempt);
+  void on_backoff_elapsed(const std::shared_ptr<RetryToken>& token, Trigger trigger);
+  void report_failure(const std::exception_ptr& error);
+  std::optional<std::string> local_identity_if_needed();
+  bool has_pending_work_locked(const std::optional<std::string>& local_id);
+  void clear_pending_locked();
+  std::function<void()> take_retry_locked();
+  bool is_installed_locked(const PlannedKey& key, bool generation_mode) const;
+  void record_installed_locked(const PlannedKey& key, bool generation_mode, bool receiver);
+
+  const std::string connection_id_;
+  const std::string room_id_;
+  const std::int64_t connection_generation_;
+  std::function<control::generated::RTCMediaKeysResource()> read_;
+  const std::shared_ptr<MediaKeySink> sink_;
+  const std::function<std::string()> local_identity_;
+  const std::function<void(const control::OneSayError&)> failed_;
+  MediaKeyDeferFn defer_;
+
+  mutable std::mutex mu_;
+  // Serializes sink calls; taken before mu_ and never while mu_ is held.
+  std::mutex sink_mu_;
+  std::condition_variable flight_cv_;
+  std::condition_variable idle_cv_;
+
+  std::map<std::string, std::int64_t> installed_generation_;
+  std::map<std::string, std::set<std::int64_t>> installed_legacy_epochs_;
+  std::set<std::string> known_peers_;
+  std::map<std::string, std::int64_t> pending_notice_targets_;
+  std::shared_ptr<Flight> inflight_;
+  std::shared_ptr<RetryToken> retry_token_;
+  std::function<void()> retry_cancel_;
+  bool pending_general_{false};
+  bool observed_response_{false};
+  bool has_local_sender_{false};
+  bool disposed_{false};
+  bool reported_{false};
+  int consecutive_failures_{0};
+  int no_progress_retries_{0};
+  int running_tasks_{0};
+  std::optional<int> active_sender_key_index_{std::nullopt};
+  std::string active_sender_identity_{};
+};
+
+MediaKeyController::Impl::Impl(MediaKeyControllerConfig config)
     : connection_id_(std::move(config.connection_id)),
+      room_id_(std::move(config.room_id)),
       connection_generation_(config.connection_generation),
-      fetch_keys_(std::move(config.fetch_keys)),
+      read_(std::move(config.read)),
       sink_(std::move(config.sink)),
-      poll_interval_ms_(config.poll_interval_ms),
-      on_error_(std::move(config.on_error)),
-      derive_hkdf_(config.derive_hkdf),
-      hkdf_salt_(std::move(config.hkdf_salt)),
-      hkdf_info_prefix_(std::move(config.hkdf_info_prefix)),
-      now_unix_ms_(std::move(config.now_unix_ms)) {
+      local_identity_(std::move(config.local_identity)),
+      failed_(std::move(config.failed)),
+      defer_(std::move(config.defer)) {
   if (connection_id_.empty()) {
     throw control::OneSayError::invalid_input("connection_id must not be empty");
+  }
+  if (room_id_.empty()) {
+    throw control::OneSayError::invalid_input("room_id must not be empty");
   }
   if (!sink_) {
     throw control::OneSayError::invalid_input("E2EE media key sink must not be null");
   }
-  if (!fetch_keys_) {
+  if (!read_) {
     if (config.control_client) {
-      auto ctrl = config.control_client;
-      const std::string conn_id = connection_id_;
-      fetch_keys_ = [ctrl, conn_id]() {
-        return ctrl->get_rtc_media_keys(conn_id).data;
-      };
+      auto client = config.control_client;
+      const std::string connection_id = connection_id_;
+      read_ = [client, connection_id]() { return client->get_rtc_media_keys(connection_id).data; };
     } else if (config.server_client) {
-      auto srv = config.server_client;
-      const std::string conn_id = connection_id_;
-      fetch_keys_ = [srv, conn_id]() {
-        return srv->get_rtc_media_keys(conn_id).data;
-      };
+      auto client = config.server_client;
+      const std::string connection_id = connection_id_;
+      read_ = [client, connection_id]() { return client->get_rtc_media_keys(connection_id).data; };
     } else {
-      throw control::OneSayError::invalid_input("fetch_keys, control_client, or server_client must be provided");
+      throw control::OneSayError::invalid_input("read, control_client, or server_client must be provided");
     }
   }
-  if (poll_interval_ms_ <= 0) {
-    poll_interval_ms_ = kDefaultE2eePollIntervalMs;
-  }
-  if (poll_interval_ms_ < kMinE2eePollIntervalMs) {
-    poll_interval_ms_ = kMinE2eePollIntervalMs;
+  if (!defer_) {
+    defer_ = default_defer;
   }
 }
 
-E2eeKeyPoller::~E2eeKeyPoller() {
-  stop();
-  control::secure_zeroize(hkdf_salt_);
-}
-
-std::int64_t E2eeKeyPoller::current_unix_ms() const {
-  if (now_unix_ms_) {
-    return now_unix_ms_();
+bool MediaKeyController::Impl::is_installed_locked(const PlannedKey& key, bool generation_mode) const {
+  if (generation_mode) {
+    const auto it = installed_generation_.find(key.identity);
+    return it != installed_generation_.end() && it->second >= key.ordinal;
   }
-  const auto now_tp = std::chrono::system_clock::now();
-  return std::chrono::duration_cast<std::chrono::milliseconds>(now_tp.time_since_epoch()).count();
+  const auto it = installed_legacy_epochs_.find(key.identity);
+  return it != installed_legacy_epochs_.end() && it->second.count(key.ordinal) > 0u;
 }
 
-E2eePollerStats E2eeKeyPoller::stats() const {
-  std::lock_guard<std::mutex> lock(mu_);
-  E2eePollerStats s;
-  s.installed_key_count = installed_keys_.size();
-  s.successful_polls = successful_polls_;
-  s.consecutive_failures = consecutive_failures_;
-  s.active_sender_epoch = active_sender_epoch_;
-  s.active_sender_key_index = active_sender_key_index_;
-  return s;
+void MediaKeyController::Impl::record_installed_locked(const PlannedKey& key, bool generation_mode, bool receiver) {
+  if (generation_mode) {
+    const auto inserted = installed_generation_.emplace(key.identity, key.ordinal);
+    if (!inserted.second && key.ordinal > inserted.first->second) {
+      inserted.first->second = key.ordinal;
+    }
+  } else {
+    auto& epochs = installed_legacy_epochs_[key.identity];
+    epochs.insert(key.ordinal);
+    // Bounded bookkeeping: keep at most the 16 ring slots of epochs per identity.
+    while (epochs.size() > static_cast<std::size_t>(kE2eeKeyringSize)) {
+      epochs.erase(epochs.begin());
+    }
+  }
+  if (receiver) {
+    known_peers_.insert(key.identity);
+  }
 }
 
-bool E2eeKeyPoller::refresh_once() {
+void MediaKeyController::Impl::install(PlannedKey& key) {
+  try {
+    std::lock_guard<std::mutex> sink_lock(sink_mu_);
+    call_sink([this, &key]() { sink_->install_media_key(key.material, key.identity, key.key_index); },
+        kSinkInstallRefused);
+  } catch (...) {
+    control::secure_zeroize(key.material);
+    throw;
+  }
+  control::secure_zeroize(key.material);
+}
+
+void MediaKeyController::Impl::activate_sender(int key_index, const std::string& identity) {
+  std::lock_guard<std::mutex> sink_lock(sink_mu_);
   {
     std::lock_guard<std::mutex> lock(mu_);
-    if (stopped_) return false;
+    if (disposed_) return;
   }
-  try {
-    auto res = fetch_keys_();
-    ScopedResourceKeysZeroizer zero_res{res};
-    apply_resource(res);
+  call_sink([this, key_index, &identity]() { sink_->activate_sender_key_index(key_index, identity); },
+      kSinkActivationRefused);
+  std::lock_guard<std::mutex> lock(mu_);
+  if (!disposed_) {
+    active_sender_key_index_ = key_index;
+    active_sender_identity_ = identity;
+  }
+}
+
+bool MediaKeyController::Impl::refresh_once() {
+  control::generated::RTCMediaKeysResource value = read_();
+  ScopedResourceKeysZeroizer zero_resource{value};
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_) return false;
+  }
+  const auto issued_at = parse_iso8601_unix_ms(value.issued_at);
+  if (value.connection_id != connection_id_
+      || value.connection_generation != connection_generation_
+      || value.media_encryption != "e2ee"
+      || !issued_at.has_value()
+      || value.receivers.size() > kMediaKeyMaxReceivers) {
+    throw media_key_error(kInvalidResponse);
+  }
+  const bool generation_mode = value.key_model.has_value() && *value.key_model == "generation";
+  if (!generation_mode && value.key_model.has_value()) {
+    throw media_key_error(kInvalidResponse);
+  }
+
+  std::vector<PlannedKey> planned;
+  planned.reserve(2u * value.receivers.size() + 2u);
+  PlannedKeysZeroizer zero_planned{planned};
+  std::vector<std::size_t> receivers;
+  std::vector<std::size_t> sender;
+  std::set<std::string> seen_receivers;
+  if (generation_mode) {
+    for (const auto& receiver : value.receivers) {
+      if (!seen_receivers.insert(receiver.publisher_identity).second) {
+        throw media_key_error("RTC media key response contains duplicate receiver identities.");
+      }
+      plan_generation(receiver.publisher_identity, receiver.current_key, planned);
+      receivers.push_back(planned.size() - 1u);
+    }
+    if (value.sender.has_value()) {
+      if (seen_receivers.count(value.sender->publisher_identity) > 0u) {
+        throw media_key_error("RTC media key response sender collides with receiver.");
+      }
+      plan_generation(value.sender->publisher_identity, value.sender->current_key, planned);
+      sender.push_back(planned.size() - 1u);
+    }
+  } else {
+    const std::optional<std::int64_t> valid_until = value.expires_at.has_value()
+        ? parse_iso8601_unix_ms(*value.expires_at)
+        : std::nullopt;
+    if (!valid_until.has_value() || *valid_until <= *issued_at
+        || *valid_until - *issued_at > 2 * kLegacyEpochMs) {
+      throw media_key_error(kInvalidResponse);
+    }
+    for (const auto& receiver : value.receivers) {
+      if (!seen_receivers.insert(receiver.publisher_identity).second) {
+        throw media_key_error("RTC media key response contains duplicate receiver identities.");
+      }
+      plan_legacy(receiver.publisher_identity, receiver.keys, *issued_at, *valid_until, planned, receivers);
+    }
+    if (value.sender.has_value()) {
+      if (seen_receivers.count(value.sender->publisher_identity) > 0u) {
+        throw media_key_error("RTC media key response sender collides with receiver.");
+      }
+      plan_legacy(value.sender->publisher_identity, value.sender->keys, *issued_at, *valid_until, planned, sender);
+      // Install the current sender epoch LAST so it is the one activated.
+      std::reverse(sender.begin(), sender.end());
+    }
+  }
+
+  // Receivers FIRST, so a peer's key never lands after the local sender's.
+  bool progressed = false;
+  std::size_t installed_receivers = 0u;
+  for (const std::size_t slot : receivers) {
+    PlannedKey& key = planned[slot];
     {
       std::lock_guard<std::mutex> lock(mu_);
-      if (!stopped_) {
-        consecutive_failures_ = 0;
-        ++successful_polls_;
+      if (disposed_) {
+        control::secure_zeroize(key.material);
+        continue;
+      }
+      if (is_installed_locked(key, generation_mode)) {
+        control::secure_zeroize(key.material);
+        known_peers_.insert(key.identity);
+        continue;
       }
     }
-    return true;
-  } catch (const control::OneSayError& err) {
-    record_failure(err);
-    return false;
-  } catch (const std::exception& ex) {
-    record_failure(control::OneSayError::network(
-        std::string("E2EE media key refresh failed: ") + ex.what(), true));
-    return false;
+    install(key);
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      if (!disposed_) record_installed_locked(key, generation_mode, true);
+    }
+    ++installed_receivers;
+    progressed = true;
+  }
+
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    observed_response_ = true;
+    has_local_sender_ = !sender.empty();
+  }
+  // Local sender LAST; re-installed whenever this refresh installed any receiver.
+  bool installed_any = installed_receivers > 0u;
+  std::vector<std::size_t> installed_sender;
+  installed_sender.reserve(sender.size());
+  for (const std::size_t slot : sender) {
+    PlannedKey& key = planned[slot];
+    bool fresh = false;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      if (disposed_) {
+        control::secure_zeroize(key.material);
+        continue;
+      }
+      fresh = !is_installed_locked(key, generation_mode);
+    }
+    if (!fresh && !installed_any) {
+      control::secure_zeroize(key.material);
+      continue;
+    }
+    install(key);
+    installed_any = true;
+    if (fresh) progressed = true;
+    installed_sender.push_back(slot);
+  }
+  // LiveKit's native key provider keeps setKey separate from the sender's active key index:
+  // activate the last installed sender key once. The sender's keys count as installed only after
+  // that activation returns, so a refresh after a failed activation installs and activates again.
+  if (!installed_sender.empty()) {
+    const PlannedKey& last_sender = planned[installed_sender.back()];
+    activate_sender(last_sender.key_index, last_sender.identity);
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!disposed_) {
+      for (const std::size_t slot : installed_sender) {
+        record_installed_locked(planned[slot], generation_mode, false);
+      }
+    }
+  }
+  return progressed;
+}
+
+void MediaKeyController::Impl::execute_flight(const std::shared_ptr<Flight>& flight) {
+  bool progressed = false;
+  std::exception_ptr error;
+  try {
+    progressed = refresh_once();
+  } catch (...) {
+    error = std::current_exception();
+  }
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    flight->progressed = progressed;
+    flight->error = error;
+    flight->done = true;
+    if (inflight_ == flight) inflight_.reset();
+  }
+  flight_cv_.notify_all();
+}
+
+bool MediaKeyController::Impl::run_single_flight() {
+  std::shared_ptr<Flight> flight;
+  bool leader = false;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_) {
+      throw media_key_error("RTC media keys are closed.");
+    }
+    if (inflight_) {
+      flight = inflight_;
+    } else {
+      flight = std::make_shared<Flight>();
+      inflight_ = flight;
+      leader = true;
+    }
+  }
+  if (leader) {
+    execute_flight(flight);
+  }
+  std::exception_ptr error;
+  bool progressed = false;
+  {
+    std::unique_lock<std::mutex> lock(mu_);
+    flight_cv_.wait(lock, [&flight]() { return flight->done; });
+    error = flight->error;
+    progressed = flight->progressed;
+  }
+  if (error) {
+    std::rethrow_exception(error);
+  }
+  return progressed;
+}
+
+std::optional<std::string> MediaKeyController::Impl::local_identity_if_needed() {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!local_identity_ || !observed_response_ || has_local_sender_) return std::nullopt;
+  }
+  try {
+    return local_identity_();
+  } catch (...) {
+    return std::nullopt;
   }
 }
 
-void E2eeKeyPoller::start(bool immediate_refresh) {
-  std::lock_guard<std::mutex> lock(mu_);
-  if (stopped_ || running_) return;
-  running_ = true;
-  poll_thread_ = std::thread([this, immediate_refresh]() {
-    if (immediate_refresh) {
-      (void)refresh_once();
+bool MediaKeyController::Impl::has_pending_work_locked(const std::optional<std::string>& local_id) {
+  const bool drop_local = observed_response_ && !has_local_sender_
+      && local_id.has_value() && !local_id->empty();
+  for (auto it = pending_notice_targets_.begin(); it != pending_notice_targets_.end();) {
+    if (drop_local && it->first == *local_id) {
+      it = pending_notice_targets_.erase(it);
+      continue;
     }
-    while (true) {
-      {
-        std::unique_lock<std::mutex> lk(mu_);
-        poll_cv_.wait_for(lk, std::chrono::milliseconds(poll_interval_ms_), [this]() { return stopped_; });
-        if (stopped_) return;
-      }
-      (void)refresh_once();
+    const auto installed = installed_generation_.find(it->first);
+    if (installed != installed_generation_.end() && installed->second >= it->second) {
+      it = pending_notice_targets_.erase(it);
+      continue;
     }
-  });
+    ++it;
+  }
+  return pending_general_ || !pending_notice_targets_.empty();
 }
 
-void E2eeKeyPoller::stop() noexcept {
-  {
-    std::lock_guard<std::mutex> lock(mu_);
-    stopped_ = true;
-    running_ = false;
-    pending_activation_.reset();
-    active_sender_epoch_.reset();
-    active_sender_key_index_.reset();
-    installed_keys_.clear();
-  }
-  poll_cv_.notify_all();
-  act_cv_.notify_all();
-  if (poll_thread_.joinable()) {
-    poll_thread_.join();
-  }
-  if (activation_thread_.joinable()) {
-    activation_thread_.join();
-  }
+void MediaKeyController::Impl::clear_pending_locked() {
+  pending_general_ = false;
+  pending_notice_targets_.clear();
 }
 
-void E2eeKeyPoller::record_failure(const control::OneSayError& err) {
-  std::function<void(const E2eeKeyPollErrorEvent&)> cb;
-  {
-    std::lock_guard<std::mutex> lock(mu_);
-    if (stopped_) return;
-    ++consecutive_failures_;
-    cb = on_error_;
+std::function<void()> MediaKeyController::Impl::take_retry_locked() {
+  std::function<void()> cancel;
+  if (retry_token_) {
+    retry_token_->cancelled = true;
+    retry_token_.reset();
+    cancel = std::move(retry_cancel_);
+    retry_cancel_ = nullptr;
   }
-  if (cb) {
-    cb(E2eeKeyPollErrorEvent{err, true});
-  }
+  return cancel;
 }
 
-void E2eeKeyPoller::apply_resource(const control::generated::RTCMediaKeysResource& res) {
-  if (res.connection_id != connection_id_
-      || res.connection_generation != connection_generation_
-      || res.media_encryption != "e2ee") {
-    throw control::OneSayError::response_invalid(
-        "RTC media key response does not match the active E2EE connection",
-        0, "", "sdk.rtc_encryption");
-  }
-
-  auto validate_entries = [](const std::vector<control::generated::RTCMediaKeyEntry>& entries,
-                             const std::string& identity) {
-    if (identity.empty()) {
-      throw control::OneSayError::response_invalid(
-          "RTC media key publisher identity must not be empty",
-          0, "", "sdk.rtc_encryption");
-    }
-    std::vector<ValidatedKeyEntry> out;
-    out.reserve(entries.size());
-    for (const auto& entry : entries) {
-      if (entry.epoch < 0) {
-        throw control::OneSayError::response_invalid(
-            "RTC media key epoch must be non-negative",
-            0, "", "sdk.rtc_encryption");
-      }
-      if (entry.key_index < 0 || entry.key_index >= kE2eeKeyringSize) {
-        throw control::OneSayError::response_invalid(
-            "RTC media key index is outside 0..15",
-            0, "", "sdk.rtc_encryption");
-      }
-      const int expected_idx = static_cast<int>(entry.epoch % kE2eeKeyringSize);
-      if (entry.key_index != expected_idx) {
-        throw control::OneSayError::response_invalid(
-            "RTC media key index does not match epoch % 16",
-            0, "", "sdk.rtc_encryption");
-      }
-      const auto starts_ms = parse_iso8601_unix_ms(entry.starts_at);
-      const auto ends_ms = parse_iso8601_unix_ms(entry.ends_at);
-      if (!starts_ms.has_value() || !ends_ms.has_value() || *ends_ms <= *starts_ms) {
-        throw control::OneSayError::response_invalid(
-            "RTC media key starts_at/ends_at must be valid RFC 3339 timestamps with ends_at > starts_at",
-            0, "", "sdk.rtc_encryption");
-      }
-      auto decoded = control::base64_decode(entry.key, false);
-      const std::size_t n = decoded.has_value() ? decoded->size() : 0u;
-      if (decoded.has_value()) {
-        control::secure_zeroize(*decoded);
-      }
-      if (!decoded.has_value() || n != kE2eeMediaKeyByteLength) {
-        throw control::OneSayError::response_invalid(
-            "RTC media key material must decode to 32 bytes",
-            0, "", "sdk.rtc_encryption");
-      }
-      out.push_back(ValidatedKeyEntry{
-          identity, entry.epoch, entry.key_index, *starts_ms, entry.key});
-    }
-    return out;
-  };
-
-  std::vector<ValidatedKeyEntry> validated_receivers;
-  std::vector<ValidatedKeyEntry> validated_sender;
-  struct ScopedValidatedZeroizer {
-    std::vector<ValidatedKeyEntry>& receivers;
-    std::vector<ValidatedKeyEntry>& sender;
-    ~ScopedValidatedZeroizer() {
-      for (auto& e : receivers) control::secure_zeroize(e.encoded_key);
-      for (auto& e : sender) control::secure_zeroize(e.encoded_key);
-    }
-  } zero_validated{validated_receivers, validated_sender};
-
-  for (const auto& recv : res.receivers) {
-    if (!recv.keys.has_value()) continue;
-    auto entries = validate_entries(*recv.keys, recv.publisher_identity);
-    for (auto& e : entries) {
-      validated_receivers.push_back(std::move(e));
-    }
-  }
-
-  if (res.sender.has_value() && res.sender->keys.has_value()) {
-    validated_sender = validate_entries(*res.sender->keys, res.sender->publisher_identity);
-    std::sort(validated_sender.begin(), validated_sender.end(),
-              [](const ValidatedKeyEntry& a, const ValidatedKeyEntry& b) {
-                return a.epoch < b.epoch;
-              });
-  }
-
-  const std::int64_t now_ms = current_unix_ms();
-
-  // 1. Install receiver keys (future epochs first so decryption is ready ahead of rotation).
-  std::sort(validated_receivers.begin(), validated_receivers.end(),
-            [](const ValidatedKeyEntry& a, const ValidatedKeyEntry& b) {
-              if (a.epoch != b.epoch) return a.epoch > b.epoch;
-              return a.identity < b.identity;
-            });
-  for (const auto& entry : validated_receivers) {
-    install_if_needed(entry);
-  }
-
-  if (validated_sender.empty()) {
-    return;
-  }
-
-  // 2. Stage future sender epochs BEFORE current/active sender epochs in the 16-slot keyring.
-  for (auto it = validated_sender.rbegin(); it != validated_sender.rend(); ++it) {
-    install_if_needed(*it);
-  }
-
-  // 3. Determine active eligible sender epoch (or earliest staged epoch for bootstrap clock skew).
-  const ValidatedKeyEntry* latest_eligible = nullptr;
-  for (const auto& entry : validated_sender) {
-    if (entry.starts_at_ms <= now_ms) {
-      latest_eligible = &entry;
-    }
-  }
-
-  const ValidatedKeyEntry* chosen_active = nullptr;
-  bool should_activate = false;
+void MediaKeyController::Impl::report_failure(const std::exception_ptr& error) {
+  std::function<void(const control::OneSayError&)> callback;
   {
     std::lock_guard<std::mutex> lock(mu_);
-    if (stopped_) return;
-    if (latest_eligible != nullptr) {
-      chosen_active = latest_eligible;
-    } else if (!active_sender_epoch_.has_value()) {
-      chosen_active = &validated_sender.front();
-    }
-    should_activate = chosen_active != nullptr
-        && (!active_sender_epoch_.has_value() || chosen_active->epoch > *active_sender_epoch_);
+    if (reported_ || disposed_) return;
+    reported_ = true;
+    callback = failed_;
   }
-
-  if (should_activate) {
-    sink_->activate_sender_key_index(chosen_active->key_index, chosen_active->identity);
-    std::lock_guard<std::mutex> lock(mu_);
-    if (!stopped_ && (!active_sender_epoch_.has_value() || chosen_active->epoch > *active_sender_epoch_)) {
-      active_sender_epoch_ = chosen_active->epoch;
-      active_sender_key_index_ = chosen_active->key_index;
-    }
-  }
-
-  // 4. Schedule next future sender epoch activation (if within 1 hour).
-  std::optional<std::int64_t> active_epoch;
-  {
-    std::lock_guard<std::mutex> lock(mu_);
-    active_epoch = active_sender_epoch_;
-  }
-  const ValidatedKeyEntry* next_future = nullptr;
-  for (const auto& entry : validated_sender) {
-    if (entry.starts_at_ms > now_ms && (!active_epoch.has_value() || entry.epoch > *active_epoch)) {
-      next_future = &entry;
-      break;
-    }
-  }
-  if (next_future != nullptr) {
-    schedule_sender_activation(*next_future, now_ms);
-  } else {
-    cancel_pending_activation();
+  if (!callback) return;
+  const control::OneSayError reported = to_reported_error(error);
+  try {
+    callback(reported);
+  } catch (...) {
   }
 }
 
-void E2eeKeyPoller::install_if_needed(const ValidatedKeyEntry& entry) {
-  const auto key_id = std::make_pair(entry.identity, entry.epoch);
+void MediaKeyController::Impl::trigger_background(Trigger trigger, std::optional<NoticeTarget> target) {
+  std::shared_ptr<Flight> flight;
   {
     std::lock_guard<std::mutex> lock(mu_);
-    if (stopped_ || installed_keys_.count(key_id) > 0u) {
+    if (disposed_) return;
+    if (inflight_) {
+      if (target.has_value()) {
+        const auto inserted = pending_notice_targets_.emplace(target->identity, target->key_generation);
+        if (!inserted.second && target->key_generation > inserted.first->second) {
+          inserted.first->second = target->key_generation;
+        }
+      } else {
+        pending_general_ = true;
+      }
       return;
     }
+    flight = std::make_shared<Flight>();
+    inflight_ = flight;
   }
-
-  auto decoded = control::base64_decode(entry.encoded_key, false);
-  if (!decoded.has_value() || decoded->size() != kE2eeMediaKeyByteLength) {
-    if (decoded.has_value()) control::secure_zeroize(*decoded);
-    throw control::OneSayError::response_invalid(
-        "RTC media key material must decode to 32 bytes",
-        0, "", "sdk.rtc_encryption");
-  }
-  ScopedBytesZeroizer zero_raw{*decoded};
-
-  std::vector<std::uint8_t> derived;
-  ScopedBytesZeroizer zero_derived{derived};
-  const std::vector<std::uint8_t>* key_to_install = &(*decoded);
-  if (derive_hkdf_) {
-    const std::string info_str = hkdf_info_prefix_ + entry.identity + ":" + std::to_string(entry.epoch);
-    const std::vector<std::uint8_t> info_bytes(info_str.begin(), info_str.end());
-    derived = control::hkdf_sha256(*decoded, hkdf_salt_, info_bytes, kE2eeMediaKeyByteLength);
-    key_to_install = &derived;
-  }
-
-  // Pass an isolated defensive copy to sink, then zeroize temporary copy immediately on return.
-  std::vector<std::uint8_t> sink_copy = *key_to_install;
-  ScopedBytesZeroizer zero_copy{sink_copy};
-  sink_->install_media_key(sink_copy, entry.identity, entry.key_index);
-
-  std::lock_guard<std::mutex> lock(mu_);
-  if (!stopped_) {
-    installed_keys_.insert(key_id);
-  }
-}
-
-void E2eeKeyPoller::schedule_sender_activation(const ValidatedKeyEntry& entry, std::int64_t now_ms) {
-  const std::int64_t delay_ms = entry.starts_at_ms > now_ms ? (entry.starts_at_ms - now_ms) : 0LL;
-  constexpr std::int64_t kOneHourMs = 3600LL * 1000LL;
-  // Defer epochs starting more than an hour away to subsequent periodic polls without premature clamping.
-  if (delay_ms > kOneHourMs) {
-    cancel_pending_activation();
-    return;
-  }
-
-  std::lock_guard<std::mutex> lock(mu_);
-  if (stopped_) return;
-  if (pending_activation_.has_value() && pending_activation_->epoch == entry.epoch) {
-    return;
-  }
-  // Store only non-secret activation metadata (never retain Base64 key material in pending_activation_).
-  pending_activation_ = PendingActivation{
-      entry.identity,
-      entry.epoch,
-      entry.key_index,
-      std::chrono::steady_clock::now() + std::chrono::milliseconds(delay_ms)};
-  if (!activation_thread_started_) {
-    activation_thread_started_ = true;
-    activation_thread_ = std::thread([this]() { activation_loop(); });
-  }
-  act_cv_.notify_one();
-}
-
-void E2eeKeyPoller::cancel_pending_activation() {
-  std::lock_guard<std::mutex> lock(mu_);
-  pending_activation_.reset();
-  act_cv_.notify_one();
-}
-
-void E2eeKeyPoller::activation_loop() {
-  while (true) {
-    std::optional<PendingActivation> due_entry;
+  auto self = shared_from_this();
+  try {
+    (void)defer_(std::chrono::milliseconds(0), [self, flight, trigger]() {
+      self->run_background_flight(flight, trigger);
+    });
+  } catch (...) {
+    const std::exception_ptr error = std::current_exception();
     {
-      std::unique_lock<std::mutex> lock(mu_);
-      act_cv_.wait(lock, [this]() { return stopped_ || pending_activation_.has_value(); });
-      if (stopped_) return;
-      const auto target_epoch = pending_activation_->epoch;
-      const auto wake_time = pending_activation_->wake_time;
-      act_cv_.wait_until(lock, wake_time, [this, target_epoch]() {
-        return stopped_ || !pending_activation_.has_value()
-            || pending_activation_->epoch != target_epoch;
-      });
-      if (stopped_) return;
-      if (!pending_activation_.has_value() || pending_activation_->epoch != target_epoch) {
-        continue;
-      }
-      if (std::chrono::steady_clock::now() < pending_activation_->wake_time) {
-        continue;
-      }
-      auto entry = std::move(*pending_activation_);
-      pending_activation_.reset();
-      const auto key_id = std::make_pair(entry.identity, entry.epoch);
-      if (installed_keys_.count(key_id) == 0u) {
-        continue;
-      }
-      if (active_sender_epoch_.has_value() && entry.epoch <= *active_sender_epoch_) {
-        continue;
-      }
-      due_entry = std::move(entry);
+      std::lock_guard<std::mutex> lock(mu_);
+      flight->error = error;
+      flight->done = true;
+      if (inflight_ == flight) inflight_.reset();
     }
+    flight_cv_.notify_all();
+    report_failure(error);
+  }
+}
 
-    if (due_entry.has_value()) {
-      try {
-        sink_->activate_sender_key_index(due_entry->key_index, due_entry->identity);
-        std::lock_guard<std::mutex> lock(mu_);
-        if (!stopped_ && (!active_sender_epoch_.has_value() || due_entry->epoch > *active_sender_epoch_)) {
-          active_sender_epoch_ = due_entry->epoch;
-          active_sender_key_index_ = due_entry->key_index;
-        }
-      } catch (const std::exception& ex) {
-        record_failure(control::OneSayError::response_invalid(
-            std::string("failed activating scheduled E2EE sender key index: ") + ex.what(),
-            0, "", "sdk.rtc_encryption"));
+void MediaKeyController::Impl::run_background_flight(const std::shared_ptr<Flight>& flight, Trigger trigger) {
+  TaskScope scope(*this);
+  bool skip = false;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    skip = disposed_;
+  }
+  if (skip) {
+    // Disposed before the task started: complete the flight without reading.
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      flight->done = true;
+      if (inflight_ == flight) inflight_.reset();
+    }
+    flight_cv_.notify_all();
+    return;
+  }
+  execute_flight(flight);
+  bool progressed = false;
+  std::exception_ptr error;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    progressed = flight->progressed;
+    error = flight->error;
+  }
+  if (error) {
+    after_background_failure(error);
+  } else {
+    after_background_success(trigger, progressed);
+  }
+}
+
+void MediaKeyController::Impl::after_background_success(Trigger trigger, bool progressed) {
+  const auto local_id = local_identity_if_needed();
+  std::function<void()> cancel;
+  bool again = false;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_) return;
+    consecutive_failures_ = 0;
+    if (progressed) {
+      no_progress_retries_ = 0;
+      reported_ = false;
+      cancel = take_retry_locked();
+    } else if (trigger == Trigger::kSelfHeal) {
+      ++no_progress_retries_;
+    }
+    if (has_pending_work_locked(local_id)) {
+      clear_pending_locked();
+      again = progressed || no_progress_retries_ < kMediaKeyMaxBackoffRetries;
+    }
+  }
+  if (cancel) cancel();
+  if (again) trigger_background(Trigger::kNotice);
+}
+
+void MediaKeyController::Impl::after_background_failure(const std::exception_ptr& error) {
+  bool report = false;
+  int attempt = 0;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_) return;
+    clear_pending_locked();
+    if (is_non_retryable(error)) {
+      report = true;
+    } else {
+      ++consecutive_failures_;
+      if (consecutive_failures_ <= kMediaKeyMaxBackoffRetries) {
+        attempt = consecutive_failures_ - 1;
+      } else {
+        report = true;
       }
     }
   }
+  if (report) {
+    report_failure(error);
+  } else {
+    schedule_backoff(Trigger::kRetry, attempt);
+  }
+}
+
+void MediaKeyController::Impl::schedule_backoff(Trigger trigger, int attempt) {
+  auto token = std::make_shared<RetryToken>();
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_ || retry_token_) return;
+    retry_token_ = token;
+  }
+  const int last = static_cast<int>(kMediaKeyBackoffMs.size()) - 1;
+  const auto slot = static_cast<std::size_t>(std::min(std::max(0, attempt), last));
+  const std::chrono::milliseconds wait(kMediaKeyBackoffMs[slot]);
+  auto self = shared_from_this();
+  std::function<void()> cancel;
+  try {
+    cancel = defer_(wait, [self, token, trigger]() { self->on_backoff_elapsed(token, trigger); });
+  } catch (...) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (retry_token_ == token) retry_token_.reset();
+    return;
+  }
+  bool kept = false;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (retry_token_ == token && !token->cancelled) {
+      retry_cancel_ = std::move(cancel);
+      kept = true;
+    }
+  }
+  if (!kept && cancel) cancel();
+}
+
+void MediaKeyController::Impl::on_backoff_elapsed(const std::shared_ptr<RetryToken>& token, Trigger trigger) {
+  TaskScope scope(*this);
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (token->cancelled || retry_token_ != token) return;
+    retry_token_.reset();
+    retry_cancel_ = nullptr;
+    if (disposed_) return;
+  }
+  trigger_background(trigger);
+}
+
+void MediaKeyController::Impl::schedule_self_heal() {
+  bool now = false;
+  int attempt = 0;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_) return;
+    if (inflight_) {
+      if (no_progress_retries_ < kMediaKeyMaxBackoffRetries && consecutive_failures_ < kMediaKeyMaxBackoffRetries) {
+        pending_general_ = true;
+      }
+      return;
+    }
+    if (retry_token_) return;
+    if (no_progress_retries_ >= kMediaKeyMaxBackoffRetries || consecutive_failures_ >= kMediaKeyMaxBackoffRetries) {
+      return;
+    }
+    if (no_progress_retries_ == 0 && consecutive_failures_ == 0) {
+      now = true;
+    } else {
+      attempt = std::max(no_progress_retries_, consecutive_failures_) - 1;
+    }
+  }
+  if (now) {
+    trigger_background(Trigger::kSelfHeal);
+  } else {
+    schedule_backoff(Trigger::kSelfHeal, attempt);
+  }
+}
+
+void MediaKeyController::Impl::refresh() {
+  const bool progressed = run_single_flight();
+  const auto local_id = local_identity_if_needed();
+  std::function<void()> cancel;
+  bool again = false;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_) return;
+    consecutive_failures_ = 0;
+    if (progressed) {
+      no_progress_retries_ = 0;
+      reported_ = false;
+      cancel = take_retry_locked();
+    }
+    if (has_pending_work_locked(local_id)) {
+      clear_pending_locked();
+      again = true;
+    }
+  }
+  if (cancel) cancel();
+  if (again) trigger_background(Trigger::kNotice);
+}
+
+void MediaKeyController::Impl::on_rotation_notice(const std::uint8_t* payload, std::size_t size) {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_) return;
+  }
+  const auto notice = parse_rotation_notice(payload, size, room_id_);
+  if (!notice.has_value()) return;
+  const auto local_id = local_identity_if_needed();
+  std::function<void()> cancel;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_) return;
+    if (observed_response_ && !has_local_sender_ && local_id.has_value()
+        && *local_id == notice->publisher_identity) {
+      return;
+    }
+    const auto installed = installed_generation_.find(notice->publisher_identity);
+    if (installed != installed_generation_.end() && installed->second >= notice->key_generation) {
+      return;
+    }
+    // A server-origin notice with a strictly newer generation resets self-heal and failure backoff.
+    consecutive_failures_ = 0;
+    no_progress_retries_ = 0;
+    reported_ = false;
+    cancel = take_retry_locked();
+  }
+  if (cancel) cancel();
+  trigger_background(Trigger::kNotice, NoticeTarget{notice->publisher_identity, notice->key_generation});
+}
+
+void MediaKeyController::Impl::on_track_subscribed(std::string_view publisher_identity) {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_ || !is_native_identity(publisher_identity)) return;
+    if (known_peers_.count(std::string(publisher_identity)) > 0u) return;
+  }
+  schedule_self_heal();
+}
+
+void MediaKeyController::Impl::on_reconnected() {
+  std::function<void()> cancel;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (disposed_) return;
+    consecutive_failures_ = 0;
+    no_progress_retries_ = 0;
+    reported_ = false;
+    cancel = take_retry_locked();
+  }
+  if (cancel) cancel();
+  trigger_background(Trigger::kReconnected);
+}
+
+void MediaKeyController::Impl::on_local_track_published() {
+  std::exception_ptr error;
+  {
+    std::lock_guard<std::mutex> sink_lock(sink_mu_);
+    int key_index = 0;
+    std::string identity;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      if (disposed_ || !active_sender_key_index_.has_value()) return;
+      key_index = *active_sender_key_index_;
+      identity = active_sender_identity_;
+    }
+    // Runs inside a LiveKit RoomDelegate callback: a sink failure is reported, never thrown.
+    try {
+      call_sink([this, key_index, &identity]() { sink_->activate_sender_key_index(key_index, identity); },
+          kSinkActivationRefused);
+    } catch (...) {
+      error = std::current_exception();
+    }
+  }
+  if (error) report_failure(error);
+}
+
+void MediaKeyController::Impl::dispose() noexcept {
+  std::function<void()> cancel;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    disposed_ = true;
+    clear_pending_locked();
+    cancel = take_retry_locked();
+    installed_generation_.clear();
+    installed_legacy_epochs_.clear();
+    known_peers_.clear();
+    active_sender_key_index_.reset();
+    active_sender_identity_.clear();
+  }
+  if (cancel) {
+    try {
+      cancel();
+    } catch (...) {
+    }
+  }
+}
+
+void MediaKeyController::Impl::wait_for_running_tasks() {
+  if (tls_running_controller == this) return;
+  std::unique_lock<std::mutex> lock(mu_);
+  idle_cv_.wait(lock, [this]() { return running_tasks_ == 0; });
+}
+
+std::optional<int> MediaKeyController::Impl::active_sender_key_index() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return active_sender_key_index_;
+}
+
+MediaKeyController::MediaKeyController(MediaKeyControllerConfig config)
+    : impl_(std::make_shared<Impl>(std::move(config))) {}
+
+MediaKeyController::~MediaKeyController() {
+  if (impl_) {
+    impl_->dispose();
+    impl_->wait_for_running_tasks();
+  }
+}
+
+void MediaKeyController::refresh() {
+  impl_->refresh();
+}
+
+void MediaKeyController::on_rotation_notice(const std::uint8_t* payload, std::size_t size) {
+  impl_->on_rotation_notice(payload, size);
+}
+
+void MediaKeyController::on_rotation_notice(const std::vector<std::uint8_t>& payload) {
+  impl_->on_rotation_notice(payload.data(), payload.size());
+}
+
+void MediaKeyController::on_encryption_error(std::string_view /*participant_identity*/) {
+  impl_->schedule_self_heal();
+}
+
+void MediaKeyController::on_track_subscribed(std::string_view publisher_identity) {
+  impl_->on_track_subscribed(publisher_identity);
+}
+
+void MediaKeyController::on_reconnected() {
+  impl_->on_reconnected();
+}
+
+void MediaKeyController::on_local_track_published() {
+  impl_->on_local_track_published();
+}
+
+void MediaKeyController::dispose() noexcept {
+  impl_->dispose();
+}
+
+std::optional<int> MediaKeyController::active_sender_key_index() const {
+  return impl_->active_sender_key_index();
 }
 
 } // namespace onesay::rtc

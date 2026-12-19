@@ -2,13 +2,24 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.1（预览版）
+
+### 变更
+
+- **`MediaKeyController`取代`E2eeKeyPoller`**。媒体密钥在加入时读取一次（`refresh()`，失败时抛出异常），之后只由LiveKit事件触发刷新：主题为`onesay.e2ee.rotate`的服务端轮换通知（`on_rotation_notice`，用`is_media_key_rotation_packet`过滤）、加密错误、来自未知发布者的音轨与重连（`on_encryption_error`、`on_track_subscribed`、`on_reconnected`），失败后按1、2、4、8、16秒各退避重试一次。移除15秒轮询、`start()` / `stop()`、`poll_interval_ms`、`stats()`、按时间激活发送方密钥以及`derive_hkdf`选项：密钥按签发原样安装，由LiveKit密钥提供器派生帧密钥。`on_local_track_published()`会重新应用当前的发送方密钥索引。
+
+### 修复
+
+- **密钥轮次模型下的E2EE媒体密钥**。从接口协议7开始，服务为每个发布者返回`current_key`，不再返回按纪元划分的`keys`。SDK现在会安装这些密钥（先装接收方，再装本地发送方并激活其密钥索引）；响应中没有可安装的密钥时抛出`sdk.rtc_encryption`错误，而不是什么都不安装却报告成功。
+- **sink异常按失败关闭处理，快速入门中的sink不再中止进程**。你的`MediaKeySink`抛出的异常如果不是`OneSayError`，现在会变成不可重试的`sdk.rtc_encryption`类型`OneSayError`（`resource_state_invalid`，消息中不含密钥字节）：`refresh()`抛出它；后台刷新只向`failed`报告一次且不重试，之前会重试五次。sink抛出的`OneSayError`保留自身的可重试性。发送方密钥只有在其密钥索引激活后才算已安装，所以下一次刷新会再次激活它；`on_local_track_published()`把sink的失败报告给`failed`，不再在LiveKit回调中抛出。快速入门中的sink不再调用`FrameCryptor::setKeyIndex`：已发布的client-sdk-cpp构建会在这个调用中中止进程（client-sdk-cpp issue 311，由client-sdk-cpp pull request 312修复）。除非应用定义了`ONESAY_LIVEKIT_SET_KEY_INDEX_FIXED`，示例sink会抛出`sdk.rtc_encryption`拒绝。使用已发布的client-sdk-cpp时，允许发布的E2EE连接会在发布之前、在`refresh()`时被拒绝；只订阅的连接可以正常工作。
+
 ## 0.2.0（预览版）
 
 ### 变更
 
 - **设备模式默认使用Agent预设`call`**。`onesay::rtc::kDefaultDeviceAgentProfile`现为`call`，即所在环境的实时AI Agent，也是OneSay提供的唯一Agent预设。之前的默认值`voice.realtime.v1`不是Agent预设，所以这类通话不会有Agent加入。对于其他预设，服务会在创建任何内容之前拒绝，返回404 `resource_not_found`（`details.resource`为`agent_profile`）。
-- **生成的OpenAPI契约与模型更新至接口协议5–8**。重新生成`generated_spec.hpp`与`generated_models.hpp`，包含已提供服务的接口协议`{5, 6, 7, 8}`、`getRTCMediaKeys`协议声明支持、已发布的Agent预设错误码与授权，以及基于代次的`RtcMediaKeysResource`（`key_model`、`current_key`、可选`keys`与`expires_at`）DTO更新。
-- **基于代次的E2EE解析、安全清零与`0.2.0` CMake/ROS 2清单版本标记**。更新`json.cpp`与`e2ee.cpp`以解析`key_model` / `current_key`、兼容可选`keys`列表并通过`ScopedResourceKeysZeroizer`安全清零`current_key`材料；导出的`CMakeLists.txt`与ROS 2 `package.xml`清单已标记版本`0.2.0`。
+- **生成的OpenAPI契约与模型更新至接口协议5–8**。重新生成`generated_spec.hpp`与`generated_models.hpp`，包含已提供服务的接口协议`{5, 6, 7, 8}`、`getRTCMediaKeys`协议声明支持、已发布的Agent预设错误码与授权，以及基于轮次的`RtcMediaKeysResource`（`key_model`、`current_key`、可选`keys`与`expires_at`）DTO更新。
+- **基于轮次的E2EE解析、安全清零与`0.2.0` CMake/ROS 2清单版本标记**。更新`json.cpp`与`e2ee.cpp`以解析`key_model` / `current_key`、兼容可选`keys`列表并通过`ScopedResourceKeysZeroizer`安全清零`current_key`材料；导出的`CMakeLists.txt`与ROS 2 `package.xml`清单已标记版本`0.2.0`。
 
 ### 修复
 

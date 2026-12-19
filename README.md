@@ -17,7 +17,7 @@ Add OneSay realtime voice, Control API, webhook verification, and RFC 8628 hardw
 | Zero external core dependencies | Pure C++17 standard library implementations of RFC 6234 SHA-256, RFC 2104 HMAC-SHA256, RFC 5869 HKDF-SHA256, constant-time comparison, secure volatile zeroization, RFC 8259 JSON, and canonical JSON — builds cleanly under `-std=c++17 -Wall -Wextra -Werror -pedantic` |
 | Pluggable HTTP transport | Bounded `HttpTransport` interface (`1 MiB` Control / `64 KiB` RTC & Guest caps, 3xx redirect refusal, `http`/`https`-only schemes) with built-in WinSock2/POSIX loopback transport and opt-in `CurlHttpTransport` (`-DONESAY_ENABLE_CURL=ON`) |
 | Visitor content consent | Thread-safe monotonic `(state, epoch)` `ConsentStateMachine` and non-intrusive `ConsentObserver` (zero-side-effect `on_reconnecting()`) plus guest grant/withdraw helpers |
-| Opt-in E2EE key delivery | `E2eeKeyPoller` polls `/v1/rtc/connections/{connection_id}/media-keys` every 15s, installs future epochs before active epochs, optionally derives HKDF-SHA256 subkeys, zeroizes temporary buffers, and retains keys across transient 429/5xx responses |
+| End-to-end encrypted media keys | `MediaKeyController` reads the connection's media keys once at join, installs them through the LiveKit key provider (peers first, then the local sender and its active key index), and refreshes them only on a server rotation notice over LiveKit data, an encryption error, a track from an unknown publisher, or a reconnect. No polling; key buffers are zeroized after each install. With a released client-sdk-cpp, an E2EE connection allowed to publish is refused at join (see the Quickstart); subscribe-only connections work |
 | Hardware pairing & webhooks | RFC 8628 QR URL parser (`parse_pairing_qr_url`) with Crockford Base32 normalization and zero-secret response guards, plus Standard Webhooks constant-time HMAC-SHA256 verification with key rotation and anti-replay checks |
 | ROS 2 friendly | Ready for CMake `add_subdirectory` / `find_package(onesay_sdk)` and `colcon build` via `ros2/package.xml`, with a complete ROS 2 voice node example in `examples/ros2_voice_node/` |
 
@@ -26,7 +26,7 @@ Add OneSay realtime voice, Control API, webhook verification, and RFC 8628 hardw
 | Target | Namespace | Purpose |
 | --- | --- | --- |
 | `onesay_control` (`onesay::control`) | `onesay::control` | Generated OpenAPI specs and DTOs, `ControlClient` (rejects `osp_*`), isolated `ServerClient` (permits `osp_*`), crypto, RFC 8259 JSON, canonical JSON + Consent digests, `AuthorityRevision`, `Idempotency-Key`, hardware pairing, Standard Webhooks, and `HttpTransport` |
-| `onesay_rtc` (`onesay::rtc`) | `onesay::rtc` | `TokenSource` (Guest / Authenticated / Device), monotonic `ConsentStateMachine` + `ConsentObserver`, opt-in `E2eeKeyPoller`, post-disconnect `fetch_call_end_reason`, and transparent `connect_livekit_room` bridge |
+| `onesay_rtc` (`onesay::rtc`) | `onesay::rtc` | `TokenSource` (Guest / Authenticated / Device), monotonic `ConsentStateMachine` + `ConsentObserver`, `MediaKeyController` for E2EE media keys, post-disconnect `fetch_call_end_reason`, and transparent `connect_livekit_room` bridge |
 | `onesay_sdk` (`onesay::sdk`) | Umbrella | INTERFACE target bundling `onesay::control` and `onesay::rtc` with `#include "onesay/onesay.hpp"` |
 
 ## Requirements
@@ -40,6 +40,10 @@ Add OneSay realtime voice, Control API, webhook verification, and RFC 8628 hardw
 ## Installation
 
 ### CMake `add_subdirectory` / `FetchContent`
+
+```bash
+git clone --branch v0.2.1 https://github.com/OneSay-AI/onesay-cpp-sdk.git third_party/onesay-cpp-sdk
+```
 
 ```cmake
 add_subdirectory(third_party/onesay-cpp-sdk)
@@ -120,7 +124,7 @@ Key notes:
 - **Server-authoritative JWT expiry:** The SDK never compares JWT `exp` claims against the local system clock, avoiding false failures under embedded clock skew.
 - **Audio ownership:** The SDK never touches PortAudio, ALSA, PulseAudio, WASAPI, or CoreAudio singletons; stock `livekit::Room` and your application retain sole audio ownership.
 
-For a full walkthrough covering authenticated rooms, device calls, visitor consent, webhooks, and ROS 2 nodes, see the [Quickstart](docs/QUICKSTART.md).
+For a full walkthrough covering authenticated rooms, device calls, end-to-end encrypted media keys, visitor consent, webhooks, and ROS 2 nodes, see the [Quickstart](docs/QUICKSTART.md).
 
 ## Examples
 
