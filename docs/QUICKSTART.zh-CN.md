@@ -69,16 +69,35 @@ observer.on_participant_attributes_changed(
     participant_attributes,
     changed_attributes);
 
-// 使用访客TokenSource内存席位凭据授予或撤回内容同意：
-observer.grant_visitor_consent("v1");
-observer.withdraw_visitor_consent();
+// 由访客自己按下，按一次只发一次请求；失败时告诉访客，代码不重发。
+allow_button.on_press([&] {
+  try {
+    observer.grant_visitor_consent("v1");
+  } catch (const onesay::control::OneSayError&) {
+    show_message("We couldn't confirm your choice. Please press again.");
+  }
+});
+withdraw_button.on_press([&] {
+  try {
+    observer.withdraw_visitor_consent();
+  } catch (const onesay::control::OneSayError&) {
+    show_message("We couldn't confirm the withdrawal. Please press again.");
+  }
+});
 ```
+
+**只有访客自己按下，才能给出或撤回用户同意。** 授予和撤回方法只能在访客按下按钮的处理函数里调用，不能在加入、重连、定时器或后台调用。按一次只发一次请求。请求失败或没有收到答复时，告诉访客尚未确认，由访客再按一次；即使错误标记为可重试，也不要用代码自动重发。收到确认之前，状态应显示为“未确认”，不要显示为“未同意”，因为请求可能已经生效。只有撤回请求成功后，才能显示已撤回。
 
 ## 4. 干净结束通话
 
-先断开连接并析构`livekit::Room`，随后立即安全清零内存中的席位凭据并调用`livekit::shutdown()`；下一次通话请分配新的`TokenSource`与`livekit::Room`：
+先等访客挂断，再摘掉按钮上的处理函数（它们引用了`observer`），然后断开连接并析构`livekit::Room`，随后立即安全清零内存中的席位凭据并调用`livekit::shutdown()`；下一次通话请分配新的`TokenSource`与`livekit::Room`：
 
 ```cpp
+  // 由你的应用实现：访客挂断后返回。
+  wait_for_hang_up();
+  // 你的on_press(nullptr)必须等正在运行的处理函数结束后才能返回：本作用域结束后，不能再有按下事件用到observer。
+  allow_button.on_press(nullptr);
+  withdraw_button.on_press(nullptr);
   room.disconnect();
 }
 token_source->clear_secrets();

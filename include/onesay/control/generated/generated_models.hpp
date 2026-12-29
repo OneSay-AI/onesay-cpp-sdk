@@ -1,4 +1,4 @@
-// Code generated from OneSay canonical specs (SHA-256: 9c61a10f7e416f55ba531180885985e4fa12a9cb907fe8fcde82a05b6931a778). DO NOT EDIT.
+// Code generated from OneSay canonical specs (SHA-256: 678c54d4c06dfe7db4c5d11409c624c0a33413ab2b4f1641c927b83c2187f71a). DO NOT EDIT.
 #pragma once
 #ifndef ONESAY_CONTROL_GENERATED_MODELS_HPP
 #define ONESAY_CONTROL_GENERATED_MODELS_HPP
@@ -912,7 +912,7 @@ struct DeviceAgentCallListResponse {
 
 // Source schema: DeviceResource
 struct DeviceSummary {
-  static constexpr std::array<std::string_view, 14> kWireFields = {"id", "project_id", "environment_id", "application_id", "name", "model", "status", "firmware_version", "sdk_version", "metadata", "created_at", "updated_at", "last_seen_at", "revoked_at"};
+  static constexpr std::array<std::string_view, 15> kWireFields = {"id", "project_id", "environment_id", "application_id", "name", "model", "status", "firmware_version", "sdk_version", "metadata", "created_at", "updated_at", "last_seen_at", "revoked_at", "call_setup"};
 
   std::string id{};
   std::string project_id{};
@@ -928,6 +928,7 @@ struct DeviceSummary {
   std::string updated_at{};
   std::optional<std::string> last_seen_at{std::nullopt};
   std::optional<std::string> revoked_at{std::nullopt};
+  std::optional<JsonObject> call_setup{std::nullopt};
 
   bool operator==(const DeviceSummary& other) const {
     return id == other.id
@@ -943,7 +944,8 @@ struct DeviceSummary {
         && created_at == other.created_at
         && updated_at == other.updated_at
         && last_seen_at == other.last_seen_at
-        && revoked_at == other.revoked_at;
+        && revoked_at == other.revoked_at
+        && call_setup == other.call_setup;
   }
 
   bool operator!=(const DeviceSummary& other) const {

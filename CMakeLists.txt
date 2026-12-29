@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(onesay_sdk
-  VERSION 0.2.1
+  VERSION 0.2.2
   DESCRIPTION "OneSay C++17 / ROS 2 SDK: OpenAPI-generated Control API and LiveKit-native pre-join RTC helpers"
   LANGUAGES CXX
 )
@@ -17,7 +17,7 @@ endif()
 option(ONESAY_BUILD_TESTS "Build the OneSay C++17 unit and conformance test suite" ${ONESAY_IS_TOP_LEVEL})
 option(ONESAY_BUILD_EXAMPLES "Build the OneSay C++17 quickstart and ROS 2 reference examples" ${ONESAY_IS_TOP_LEVEL})
 option(ONESAY_ENABLE_CURL "Enable the optional libcurl HTTPS transport adapter" OFF)
-option(ONESAY_WARNINGS_AS_ERRORS "Compile OneSay targets with strict warnings-as-errors" ${ONESAY_IS_TOP_LEVEL})
+option(ONESAY_WARNINGS_AS_ERRORS "Compile OneSay targets with strict warnings-as-errors" OFF)
 
 find_package(Threads REQUIRED)
 

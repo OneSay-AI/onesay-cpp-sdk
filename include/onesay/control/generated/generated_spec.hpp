@@ -1,4 +1,4 @@
-// Code generated from OneSay canonical specs (SHA-256: 9c61a10f7e416f55ba531180885985e4fa12a9cb907fe8fcde82a05b6931a778). DO NOT EDIT.
+// Code generated from OneSay canonical specs (SHA-256: 678c54d4c06dfe7db4c5d11409c624c0a33413ab2b4f1641c927b83c2187f71a). DO NOT EDIT.
 #pragma once
 #ifndef ONESAY_CONTROL_GENERATED_SPEC_HPP
 #define ONESAY_CONTROL_GENERATED_SPEC_HPP
@@ -14,9 +14,9 @@
 
 namespace onesay::control::generated {
 
-inline constexpr std::string_view kSpecSha256 = "9c61a10f7e416f55ba531180885985e4fa12a9cb907fe8fcde82a05b6931a778";
+inline constexpr std::string_view kSpecSha256 = "678c54d4c06dfe7db4c5d11409c624c0a33413ab2b4f1641c927b83c2187f71a";
 inline constexpr std::string_view kDefaultProductionBaseUrl = "https://api.onesay.com";
-inline constexpr int kCurrentContractProtocol = 8;
+inline constexpr int kCurrentContractProtocol = 10;
 inline constexpr int kSdkContractProtocol = 5;
 inline constexpr std::size_t kOperationCount = 193;
 inline constexpr std::size_t kErrorCodeCount = 112;
@@ -26,7 +26,7 @@ inline constexpr std::string_view kDelegationIdHeader = "OneSay-Delegation-Id";
 inline constexpr std::string_view kRequestIdHeader = "X-OneSay-Request-ID";
 
 inline const std::vector<int>& served_contract_protocols() {
-  static const std::vector<int> kServed = {5, 6, 7, 8};
+  static const std::vector<int> kServed = {5, 6, 7, 8, 9, 10};
   return kServed;
 }
 
@@ -373,6 +373,8 @@ inline const std::vector<ContractProtocolSpec>& contract_protocols() {
       {6, "a4c96fea09f5a2f0b9dd7587208f2d85a7c51db65a6b53a283a3960d8460c24b", true},
       {7, "24a36dbdc049996010ac0bfe5a209967d9f23dc7f7915a7f979363eb9f1fedd5", true},
       {8, "4f49b0e27f0fd7c3e158ea8b64a6b3225de862aed4745483342ffbc789b60227", true},
+      {9, "7aafc612011dbf95ff651fcc81d7dd503045184d02ed2342c75f7d4fc177285b", true},
+      {10, "b3f1e7772a569b71650ce0c1c1486f4eb34395c8e16430a05ead76a56cd62432", true},
   };
   return kProtocols;
 }
@@ -2199,7 +2201,7 @@ inline const std::vector<OperationSpec>& all_operations() {
           AuthMode::Bearer,
           IdempotencyMode::None,
           3,
-          true,
+          false,
           true,
           false,
           {"device_id"},
@@ -3868,7 +3870,6 @@ inline const std::vector<OperationId>& protocol_declaration_operations() {
       OperationId::GetEnvironmentDeviceConfiguration,
       OperationId::GetMerchantOrder,
       OperationId::GetOrganizationDeviceConfiguration,
-      OperationId::GetOwnDeviceConfiguration,
       OperationId::GetPayOrder,
       OperationId::GetProjectDeviceConfiguration,
       OperationId::GetPublishedCatalog,

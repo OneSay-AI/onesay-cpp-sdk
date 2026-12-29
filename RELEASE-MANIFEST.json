@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "name": "onesay-cpp-sdk",
-  "version": "v0.2.1",
+  "version": "v0.2.2",
   "files": [
     {
       "path": ".gitattributes",
@@ -10,18 +10,18 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 5958,
-      "sha256": "059dedd50c210ab50a30f31bc64017dde608ec4d8dae284d46eeb5277c093c56"
+      "bytes": 7103,
+      "sha256": "1ea5b061c72f8f9a52735892a28f2a77578a4046142541f90ab18c06e6deece1"
     },
     {
       "path": "CHANGELOG.zh-CN.md",
-      "bytes": 5801,
-      "sha256": "577bd927fec3daba62411b214100aab7eb030262956c5144808a8926d114c188"
+      "bytes": 6915,
+      "sha256": "85f640c1be6cf811023704005a920914fec22a70229de2116d867f84da7cd039"
     },
     {
       "path": "CMakeLists.txt",
-      "bytes": 7993,
-      "sha256": "54a127d513d7ebbd4d0ef5a5b73df7d94eeb9a10b4d4d9e68dc37cdce2ba3eb9"
+      "bytes": 7974,
+      "sha256": "c7215d0100f38a5a9bfa9df0b797f0f012a0c1e373d2e49896c434fbc5226be4"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -46,12 +46,12 @@
     {
       "path": "README.md",
       "bytes": 9919,
-      "sha256": "8eb3af8344a79843ca91aae170667a04d728e7250634296e3c74338732f356c0"
+      "sha256": "e25ce3557f5c7214de7e4945cff031da0804d6b1cdcd7620974b14d3b34d226e"
     },
     {
       "path": "README.zh-CN.md",
       "bytes": 9793,
-      "sha256": "e021ccf23c2045e98918724b3d0d345affa9f1712e9f9d4202df05c33440fe1d"
+      "sha256": "fa3d853196f9fb4d19dc1764b444775232824247e0817b4f9202816d36d414bb"
     },
     {
       "path": "SECURITY.md",
@@ -95,13 +95,13 @@
     },
     {
       "path": "docs/QUICKSTART.md",
-      "bytes": 14634,
-      "sha256": "ae6384202f10acd1112b071e4823f6042c3bf09cb411445c2e9900cd045708c9"
+      "bytes": 15962,
+      "sha256": "f4d2ef21f2ebc5bba566c1193233403fbd2f3b236c7e039098c94614ec3079cb"
     },
     {
       "path": "docs/QUICKSTART.zh-CN.md",
-      "bytes": 14407,
-      "sha256": "ac3f8e8f0956372fa4611199b6af0b79440437da43c50f312ce0c61ee4d979db"
+      "bytes": 15736,
+      "sha256": "10bcaf9b684592481dee7192cca9a263de077a375ddf9543f525a6a89902a7d6"
     },
     {
       "path": "examples/README.md",
@@ -111,12 +111,12 @@
     {
       "path": "examples/ros2_voice_node/CMakeLists.txt",
       "bytes": 868,
-      "sha256": "94a3a21589b32c32cd27a46f495ea4f8db7bdcf0f631a9f337b061a40fa9374e"
+      "sha256": "8dc9256b7d6931952e0f879f8ab034d1ba9fc6553967a603fa1de0f54ada08ed"
     },
     {
       "path": "examples/ros2_voice_node/README.md",
-      "bytes": 1285,
-      "sha256": "22a552d9ce7bbfbcbc390331472a7c9fc7ed1f2e0e076592a6116df17f09bc1b"
+      "bytes": 1575,
+      "sha256": "4c7ebbaab1b5c95351216e57eab6c87ced561cfae61876dc176c7d21e75aca0f"
     },
     {
       "path": "examples/ros2_voice_node/onesay_voice_node.cpp",
@@ -126,7 +126,7 @@
     {
       "path": "examples/ros2_voice_node/package.xml",
       "bytes": 536,
-      "sha256": "1367716b1fb6e01ffeab1b314ec02858f3d6eff5d80dbc591c87137263293aca"
+      "sha256": "5fe191c03c33c829842cf82aaf43b4a2286206b2e23599c95a7f9b15c322d8dd"
     },
     {
       "path": "examples/voice_agent_quickstart.cpp",
@@ -155,13 +155,13 @@
     },
     {
       "path": "include/onesay/control/generated/generated_models.hpp",
-      "bytes": 49492,
-      "sha256": "d2228ef77684f28bf9d7aa87c83d99bd5016261c951a04456710ede33e9d73b5"
+      "bytes": 49602,
+      "sha256": "324c2e4ea65898f4d3933ca705eb28791eb706c6691f329d9174cb17b03fa2c9"
     },
     {
       "path": "include/onesay/control/generated/generated_spec.hpp",
-      "bytes": 115432,
-      "sha256": "4bc05e843d0505e1cf7e3e207f024473356b394398339d349f9894f9ffcdcd60"
+      "bytes": 115566,
+      "sha256": "5da4231b2b08e6f34f61497a93703401f8aa37a5df60c40dae44d311eb56be80"
     },
     {
       "path": "include/onesay/control/idempotency.hpp",
@@ -226,7 +226,7 @@
     {
       "path": "ros2/package.xml",
       "bytes": 495,
-      "sha256": "f9886a186728a1ff6be712ba5663de37ad6480a6035a721e1238f5fcadc70629"
+      "sha256": "862b9f75f08d32fbda2ab2140f7fa37426722f8a89872faa3d126d52d12e707f"
     },
     {
       "path": "src/control/canonical.cpp",
@@ -265,8 +265,8 @@
     },
     {
       "path": "src/control/transport.cpp",
-      "bytes": 31256,
-      "sha256": "a06bc4d986ce6feafcefaf7860d09cba4f5c38a0f646a9b84c8c3be24711a74b"
+      "bytes": 31344,
+      "sha256": "e607024b404974e029cd67e5df931c8fd41497e3c517f474a8d0056d840aed5b"
     },
     {
       "path": "src/control/webhooks.cpp",

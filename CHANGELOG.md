@@ -2,6 +2,20 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.2 (preview)
+
+### Fixed
+
+- **The SDK builds with `ONESAY_ENABLE_CURL=ON` and libcurl 7.85 or later.** The transport used an option that these versions mark as deprecated, and the default build stopped at the warning. It now uses the option that replaces it. Earlier libcurl versions build as before.
+- **The ROS 2 example's build command names both folders.** `colcon` does not look for the example inside the SDK's folder by itself.
+
+### Changed
+
+- **The Quickstart's Consent example runs only when the visitor presses.** One press sends one request, and a failure or a missing answer is shown as not confirmed, never repeated by code. Check your own code if you copied the earlier example, which called both methods directly.
+- **`ONESAY_WARNINGS_AS_ERRORS` is off by default**, so a warning from a newer compiler or library does not stop your build. Pass `-DONESAY_WARNINGS_AS_ERRORS=ON` to turn it on.
+- **Contract Protocols 9 and 10 are listed as served.** The SDK accepts them when you choose a protocol; its default stays 5.
+- **`DeviceSummary` has a new optional field, `call_setup`.** No served Contract Protocol returns it yet.
+
 ## 0.2.1 (preview)
 
 ### Changed

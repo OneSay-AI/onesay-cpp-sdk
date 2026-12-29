@@ -11,8 +11,12 @@ This example shows how to integrate `onesay_sdk` into a ROS 2 Humble, Iron, or J
 
 ## Building in a ROS 2 `colcon` workspace
 
+Run these commands in the root of your workspace, with the SDK checked out in `src/onesay_sdk`. The example lies inside the SDK's folder, so name both folders:
+
 ```bash
-colcon build --packages-select onesay_sdk onesay_ros2_voice_node \
+cp src/onesay_sdk/ros2/package.xml src/onesay_sdk/package.xml
+colcon build --paths src/onesay_sdk src/onesay_sdk/examples/ros2_voice_node \
+  --packages-select onesay_sdk onesay_ros2_voice_node \
   --cmake-args -DONESAY_ENABLE_CURL=ON
 source install/setup.bash
 ONESAY_DEVICE_TOKEN="<short-lived-device-token>" ros2 run onesay_ros2_voice_node onesay_voice_node

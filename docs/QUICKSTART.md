@@ -69,16 +69,35 @@ observer.on_participant_attributes_changed(
     participant_attributes,
     changed_attributes);
 
-// Mutate visitor consent using the guest token source's in-memory seat secrets:
-observer.grant_visitor_consent("v1");
-observer.withdraw_visitor_consent();
+// The visitor's own press sends one request; a failure is shown and never repeated by code.
+allow_button.on_press([&] {
+  try {
+    observer.grant_visitor_consent("v1");
+  } catch (const onesay::control::OneSayError&) {
+    show_message("We couldn't confirm your choice. Please press again.");
+  }
+});
+withdraw_button.on_press([&] {
+  try {
+    observer.withdraw_visitor_consent();
+  } catch (const onesay::control::OneSayError&) {
+    show_message("We couldn't confirm the withdrawal. Please press again.");
+  }
+});
 ```
+
+**Only the visitor's own press gives or withdraws Consent.** Call the grant and withdraw methods only in the handler of that press: never at the join, on a reconnect, on a timer or in the background. One press sends one request. When it fails or no answer arrives, say that it is not confirmed and let the visitor press again; code never repeats it, even when the error is marked retryable. Until then, show Consent as unconfirmed, not as declined: the request may already have taken effect. Show Consent as withdrawn only after the request has succeeded.
 
 ## 4. End the call cleanly
 
-Disconnect and destroy `livekit::Room` before `livekit::shutdown()`, zeroize in-memory seat secrets on hangup, and allocate a fresh `TokenSource` and `livekit::Room` for the next call:
+Wait until the visitor hangs up, take the press handlers off the buttons (they hold references to `observer`), then disconnect and destroy `livekit::Room` before `livekit::shutdown()`, zeroize in-memory seat secrets on hangup, and allocate a fresh `TokenSource` and `livekit::Room` for the next call:
 
 ```cpp
+  // Your application's own wait: returns when the visitor hangs up.
+  wait_for_hang_up();
+  // Your on_press(nullptr) must return only after a running handler has ended: no press may reach observer after this scope ends.
+  allow_button.on_press(nullptr);
+  withdraw_button.on_press(nullptr);
   room.disconnect();
 }
 token_source->clear_secrets();

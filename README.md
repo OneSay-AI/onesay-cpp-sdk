@@ -42,7 +42,7 @@ Add OneSay realtime voice, Control API, webhook verification, and RFC 8628 hardw
 ### CMake `add_subdirectory` / `FetchContent`
 
 ```bash
-git clone --branch v0.2.1 https://github.com/OneSay-AI/onesay-cpp-sdk.git third_party/onesay-cpp-sdk
+git clone --branch v0.2.2 https://github.com/OneSay-AI/onesay-cpp-sdk.git third_party/onesay-cpp-sdk
 ```
 
 ```cmake
