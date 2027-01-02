@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.3（预览版）
+
+### 变更
+
+- **接口约定协议11和12列为已提供服务**。`kSdkContractProtocol`仍为`5`，默认情况下SDK发出的请求不变。`kCurrentContractProtocol`现在是`12`：如果代码把它传给`contract_protocol`，升级后请求的就是协议12；要继续使用协议10，请传入`10`。
+- **`DeviceSummary`可以返回`call_setup`和新增的`last_firmware_update`**。`listDevices`和`getDevice`现在会发送你选定的协议；从协议11起，服务的响应会带上这两个字段。`call_setup`说明设备的设置是否允许它发起语音通话，`last_firmware_update`说明最近一次未成功的固件更新。
+- **新增错误码`ErrorCode::DeviceToolRevisionStale`**（`device_tool_revision_stale`，HTTP 409，不可重试）。
+
 ## 0.2.2（预览版）
 
 ### 修复

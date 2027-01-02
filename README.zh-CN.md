@@ -42,7 +42,7 @@
 ### CMake `add_subdirectory` / `FetchContent`
 
 ```bash
-git clone --branch v0.2.2 https://github.com/OneSay-AI/onesay-cpp-sdk.git third_party/onesay-cpp-sdk
+git clone --branch v0.2.3 https://github.com/OneSay-AI/onesay-cpp-sdk.git third_party/onesay-cpp-sdk
 ```
 
 ```cmake

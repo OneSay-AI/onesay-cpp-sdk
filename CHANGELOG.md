@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.3 (preview)
+
+### Changed
+
+- **Contract Protocols 11 and 12 are listed as served.** `kSdkContractProtocol` stays `5`, so the SDK's requests do not change by default. `kCurrentContractProtocol` is now `12`: a client that passes it to `contract_protocol` asks for protocol 12 after the update. To stay on protocol 10, pass `10`.
+- **`DeviceSummary` can carry `call_setup` and the new `last_firmware_update`.** `listDevices` and `getDevice` now send the protocol you choose; from protocol 11 the service answers with these fields. `call_setup` says whether the Device's setup allows it to start a voice call, and `last_firmware_update` describes the last firmware update that did not hold.
+- **New error code `ErrorCode::DeviceToolRevisionStale`** (`device_tool_revision_stale`, HTTP 409, not retryable).
+
 ## 0.2.2 (preview)
 
 ### Fixed
